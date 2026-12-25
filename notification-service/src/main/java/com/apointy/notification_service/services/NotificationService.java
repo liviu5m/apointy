@@ -20,9 +20,15 @@ public class NotificationService {
 
     @RabbitListener(queues = "appointmentQueue")
     public void handleEmailAppointment(AppointmentNotificationUpdate request,@Header(AmqpHeaders.RECEIVED_ROUTING_KEY) String routingKey) {
-        System.out.println(routingKey);
-        if(routingKey.equals(RabbitMQConfig.STATUS_UPDATE_RK)) emailService.sendUpdateEmailNotification(request);
-        else if(routingKey.equals(RabbitMQConfig.APPOINTMENT_CREATED_RK)) emailService.sendCreationEmailNotification(request);
+
+        try {
+            if (routingKey.equals(RabbitMQConfig.STATUS_UPDATE_RK))
+                emailService.sendUpdateEmailNotification(request);
+            else if (routingKey.equals(RabbitMQConfig.APPOINTMENT_CREATED_RK))
+                emailService.sendCreationEmailNotification(request);
+        } catch (Exception e) {
+            System.err.println("Notification failed for user " + request.getUserId() + ": " + e.getMessage());
+        }
     }
 
     @RabbitListener(queues = "userQueue")

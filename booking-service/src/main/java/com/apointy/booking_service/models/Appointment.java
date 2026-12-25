@@ -15,6 +15,9 @@ import java.util.Date;
 @Getter
 @Setter
 @NoArgsConstructor
+@Table(uniqueConstraints = @UniqueConstraint(
+        name = "appointment_slot_unique",
+        columnNames = {"service_id", "date", "time"}))
 public class Appointment {
 
     @Id

@@ -3,9 +3,12 @@ package com.apointy.booking_service.service;
 import com.apointy.booking_service.clients.UserClient;
 import com.apointy.booking_service.dtos.*;
 import com.apointy.booking_service.enums.AppointmentStatus;
+import com.apointy.booking_service.handlers.GlobalExceptionHandler.IdempotencyConflictException;
 import com.apointy.booking_service.models.Appointment;
+import com.apointy.booking_service.models.IdempotencyKey;
 import com.apointy.booking_service.models.Service;
 import com.apointy.booking_service.repositories.AppointmentRepository;
+import com.apointy.booking_service.repositories.IdempotencyKeyRepository;
 import com.apointy.booking_service.request.AppointmentNotificationUpdate;
 import com.apointy.booking_service.responses.AppointmentResponse;
 import jakarta.transaction.Transactional;
@@ -14,13 +17,18 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -28,22 +36,49 @@ import java.util.stream.Collectors;
 public class AppointmentService {
 
     private final AppointmentRepository appointmentRepository;
+    private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final ServiceService serviceService;
     private final UserClient userClient;
     private final RabbitTemplate rabbitTemplate;
 
-    public AppointmentService(AppointmentRepository appointmentRepository, ServiceService serviceService, UserClient userClient, RabbitTemplate rabbitTemplate) {
+    public AppointmentService(AppointmentRepository appointmentRepository, ServiceService serviceService, UserClient userClient, RabbitTemplate rabbitTemplate, IdempotencyKeyRepository idempotencyKeyRepository) {
         this.appointmentRepository = appointmentRepository;
         this.serviceService = serviceService;
         this.userClient = userClient;
         this.rabbitTemplate = rabbitTemplate;
+        this.idempotencyKeyRepository = idempotencyKeyRepository;
     }
-
-    public Appointment createAppointment(AppointmentDto appointmentDto, Long userId) {
+    @Transactional
+    public Appointment createAppointment(AppointmentDto appointmentDto, Long userId, String idempotencyKey) {
+      String hash = requestHash(appointmentDto);
+      if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+        Optional<IdempotencyKey> found = idempotencyKeyRepository.findByKey(idempotencyKey);
+ 
+        if (found.isPresent()) {
+            IdempotencyKey row = found.get();
+ 
+            if (!row.getUserId().equals(userId) || !row.getRequestHash().equals(hash)) {
+                throw new IdempotencyConflictException("Idempotency-Key was used with a different request.");
+            }
+ 
+            return appointmentRepository.findById(Long.valueOf(row.getResponseBody()))
+                    .orElseThrow(() -> new RuntimeException("Appointment not found"));
+        }
+    }
         Service service = serviceService.getServiceById(appointmentDto.getServiceId());
         Appointment appointment = new Appointment(service,userId, appointmentDto.getDate(), appointmentDto.getTime(), appointmentDto.getNotes(), AppointmentStatus.PENDING);
         AppointmentNotificationUpdate notification = new AppointmentNotificationUpdate(appointment.getUserId(), appointment.getStatus(), appointment.getService().getName(), appointment.getDate());
         appointmentRepository.save(appointment);
+
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            IdempotencyKey row = new IdempotencyKey();
+            row.setUserId(userId);
+            row.setKey(idempotencyKey);
+            row.setRequestHash(hash);
+            row.setResponseStatus(200);
+            row.setResponseBody(String.valueOf(appointment.getId())); 
+            idempotencyKeyRepository.save(row);
+        }
         rabbitTemplate.convertAndSend("notificationExchange", "notification.email.appointment.created", notification);
         return appointment;
     }
@@ -116,5 +151,16 @@ public class AppointmentService {
         Appointment appointment = appointmentRepository.findById(id).orElseThrow(() -> new RuntimeException("Appointment not found"));
         int pos = appointmentRepository.getQueuePosition(appointment.getDate(), appointment.getService().getId(), appointment.getTime(), AppointmentStatus.CONFIRMED);
         return pos;
+    }
+    private String requestHash(AppointmentDto dto) {
+        String raw = dto.getServiceId() + "|" + dto.getDate() + "|" + dto.getTime()
+                + "|" + (dto.getNotes() == null ? "" : dto.getNotes().trim());
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException(e);
+        }
     }
 }

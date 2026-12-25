@@ -4,6 +4,7 @@ import { convertEnumServiceDuration } from "@/lib/utils";
 import { useMutation } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { format, parseISO } from "date-fns";
+import { useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 
@@ -15,9 +16,10 @@ const ConfirmBooking = ({
   data: AppointmentData;
 }) => {
   const navigate = useNavigate();
+  const idempotencyKey = useRef(crypto.randomUUID());
   const { mutate: createAppointment } = useMutation({
     mutationKey: ["create-appointment"],
-    mutationFn: () => createAppointmentFunc(data),
+    mutationFn: () => createAppointmentFunc(data, idempotencyKey.current),
     onSuccess: (data) => {
       console.log(data);
       navigate("/customer/appointments");

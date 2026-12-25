@@ -4,7 +4,7 @@ import { format } from "date-fns";
 
 const baseUrl = import.meta.env.VITE_API_URL;
 
-export async function createAppointmentFunc(data: AppointmentData) {
+export async function createAppointmentFunc(data: AppointmentData, idempotencyKey: string) {
   const response = await axios.post(
     `${baseUrl}/api/appointment`,
     {
@@ -13,6 +13,7 @@ export async function createAppointmentFunc(data: AppointmentData) {
     },
     {
       withCredentials: true,
+      headers: {"Idempotency-Key": idempotencyKey}
     }
   );
   return response.data;

@@ -25,8 +25,8 @@ public class AppointmentController {
     }
 
     @PostMapping
-    public ResponseEntity<?> addAppointment(@Valid @RequestBody AppointmentDto appointmentDto, @RequestHeader("X-User-Id") Long userId) {
-        Appointment appointment = appointmentService.createAppointment(appointmentDto, userId);
+    public ResponseEntity<?> addAppointment(@Valid @RequestBody AppointmentDto appointmentDto, @RequestHeader("X-User-Id") Long userId, @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        Appointment appointment = appointmentService.createAppointment(appointmentDto, userId, idempotencyKey);
         return ResponseEntity.ok(appointment);
     }
 

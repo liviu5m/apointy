@@ -1,0 +1,135 @@
+# Local development stack: everything in Docker, frontend on the host.
+# Usage:  docker compose -f docker-compose.local.yml up -d --build
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: apointy-postgres
+    environment:
+      POSTGRES_DB: apointy
+      POSTGRES_USER: apointy
+      POSTGRES_PASSWORD: apointy
+    ports:
+      - "5432:5432"
+    volumes:
+      - apointy-pgdata:/var/lib/postgresql/data
+      - ./scripts/init-local-db.sql:/docker-entrypoint-initdb.d/01-schemas.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apointy -d apointy"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - apointy-network
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: apointy-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: apointy
+      RABBITMQ_DEFAULT_PASS: apointy
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - apointy-network
+
+  eureka-server:
+    build: ./eureka-server
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    networks:
+      - apointy-network
+    restart: on-failure
+
+  user-service:
+    build: ./user-service
+    container_name: user-service
+    ports:
+      - "8081:8081"
+    env_file:
+      - ./user-service/.env
+    environment:
+      - EUREKA_SERVER=http://eureka-server:8761/eureka/
+      # local broker has no TLS and uses the default vhost
+      - SPRING_RABBITMQ_SSL_ENABLED=false
+      - SPRING_RABBITMQ_VIRTUAL_HOST=/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    networks:
+      - apointy-network
+    restart: on-failure
+
+  booking-service:
+    build: ./booking-service
+    container_name: booking-service
+    ports:
+      - "8082:8082"
+    env_file:
+      - ./booking-service/.env
+    environment:
+      - EUREKA_SERVER=http://eureka-server:8761/eureka/
+      - SPRING_RABBITMQ_SSL_ENABLED=false
+      - SPRING_RABBITMQ_VIRTUAL_HOST=/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    networks:
+      - apointy-network
+    restart: on-failure
+
+  notification-service:
+    build: ./notification-service
+    container_name: notification-service
+    ports:
+      - "8083:8083"
+    env_file:
+      - ./notification-service/.env
+    environment:
+      - EUREKA_SERVER=http://eureka-server:8761/eureka/
+      - SPRING_RABBITMQ_SSL_ENABLED=false
+      - SPRING_RABBITMQ_VIRTUAL_HOST=/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    networks:
+      - apointy-network
+    restart: on-failure
+
+  gateway:
+    build: ./gateway
+    container_name: gateway
+    ports:
+      - "8080:8080"
+    env_file:
+      - ./gateway/.env
+    environment:
+      - EUREKA_SERVER=http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server
+    networks:
+      - apointy-network
+    restart: on-failure
+
+volumes:
+  apointy-pgdata:
+
+networks:
+  apointy-network:
+    driver: bridge
