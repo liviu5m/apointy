@@ -215,6 +215,7 @@ public class BrevoEmailService {
             System.out.println("Email sent successfully to: " + email);
         } catch (Exception e) {
             System.err.println("Failed to send email: " + e.getMessage());
+            throw new RuntimeException("Failed to send email", e);
         }
     }
 

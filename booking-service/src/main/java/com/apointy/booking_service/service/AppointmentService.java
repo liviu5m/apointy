@@ -3,14 +3,20 @@ package com.apointy.booking_service.service;
 import com.apointy.booking_service.clients.UserClient;
 import com.apointy.booking_service.dtos.*;
 import com.apointy.booking_service.enums.AppointmentStatus;
+import com.apointy.booking_service.enums.OutboxEventStatus;
 import com.apointy.booking_service.handlers.GlobalExceptionHandler.IdempotencyConflictException;
 import com.apointy.booking_service.models.Appointment;
 import com.apointy.booking_service.models.IdempotencyKey;
+import com.apointy.booking_service.models.Payment;
 import com.apointy.booking_service.models.Service;
 import com.apointy.booking_service.repositories.AppointmentRepository;
 import com.apointy.booking_service.repositories.IdempotencyKeyRepository;
+import com.apointy.booking_service.repositories.PaymentRepository;
 import com.apointy.booking_service.request.AppointmentNotificationUpdate;
 import com.apointy.booking_service.responses.AppointmentResponse;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import jakarta.transaction.Transactional;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.ResponseEntity;
@@ -39,17 +45,21 @@ public class AppointmentService {
     private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final ServiceService serviceService;
     private final UserClient userClient;
-    private final RabbitTemplate rabbitTemplate;
+    private final OutboxEventService outboxEventService;
+    private final ObjectMapper objectMapper;
+    private final PaymentService paymentService;
 
-    public AppointmentService(AppointmentRepository appointmentRepository, ServiceService serviceService, UserClient userClient, RabbitTemplate rabbitTemplate, IdempotencyKeyRepository idempotencyKeyRepository) {
+    public AppointmentService(AppointmentRepository appointmentRepository, ServiceService serviceService, UserClient userClient, IdempotencyKeyRepository idempotencyKeyRepository, OutboxEventService outboxEventService, ObjectMapper objectMapper, PaymentService paymentService) {
         this.appointmentRepository = appointmentRepository;
         this.serviceService = serviceService;
         this.userClient = userClient;
-        this.rabbitTemplate = rabbitTemplate;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
+        this.outboxEventService = outboxEventService;
+        this.objectMapper = objectMapper;
+        this.paymentService= paymentService;
     }
     @Transactional
-    public Appointment createAppointment(AppointmentDto appointmentDto, Long userId, String idempotencyKey) {
+    public CreateAppointmentResponse createAppointment(AppointmentDto appointmentDto, Long userId, String idempotencyKey) {
       String hash = requestHash(appointmentDto);
       if (idempotencyKey != null && !idempotencyKey.isBlank()) {
         Optional<IdempotencyKey> found = idempotencyKeyRepository.findByKey(idempotencyKey);
@@ -60,13 +70,15 @@ public class AppointmentService {
             if (!row.getUserId().equals(userId) || !row.getRequestHash().equals(hash)) {
                 throw new IdempotencyConflictException("Idempotency-Key was used with a different request.");
             }
- 
-            return appointmentRepository.findById(Long.valueOf(row.getResponseBody()))
+             
+            Appointment existing = appointmentRepository.findById(Long.valueOf(row.getResponseBody()))
                     .orElseThrow(() -> new RuntimeException("Appointment not found"));
+            Payment payment = paymentService.findByAppointmentId(existing.getId()); 
+            return paymentService.buildResponse(existing, payment);
         }
     }
         Service service = serviceService.getServiceById(appointmentDto.getServiceId());
-        Appointment appointment = new Appointment(service,userId, appointmentDto.getDate(), appointmentDto.getTime(), appointmentDto.getNotes(), AppointmentStatus.PENDING);
+        Appointment appointment = new Appointment(service,userId, appointmentDto.getDate(), appointmentDto.getTime(), appointmentDto.getNotes(), AppointmentStatus.PENDING_PAYMENT);
         AppointmentNotificationUpdate notification = new AppointmentNotificationUpdate(appointment.getUserId(), appointment.getStatus(), appointment.getService().getName(), appointment.getDate());
         appointmentRepository.save(appointment);
 
@@ -79,8 +91,17 @@ public class AppointmentService {
             row.setResponseBody(String.valueOf(appointment.getId())); 
             idempotencyKeyRepository.save(row);
         }
-        rabbitTemplate.convertAndSend("notificationExchange", "notification.email.appointment.created", notification);
-        return appointment;
+        // rabbitTemplate.convertAndSend("notificationExchange", "notification.email.appointment.created", notification);
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(notification);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialise appointment notification", e);
+        }
+        OutboxEventDto dto = new OutboxEventDto(OutboxEventStatus.PENDING,"notification.email.appointment.created", payload);
+        outboxEventService.createOutboxEvent(dto);
+
+        return paymentService.startPayment(appointment);
     }
 
     public List<Appointment> findAppointmentsByUserId(Long userId) {
@@ -116,13 +137,23 @@ public class AppointmentService {
         List<Appointment> appointments = appointmentRepository.findAppointmentsByServiceIdAndDate(serviceId, date);
         return appointments;
     }
-
+    @Transactional
     public Appointment updateAppointment(Long id, AppointmentStatusDto appointmentStatusDto) throws IOException {
         Appointment appointment = appointmentRepository.findById(id).orElseThrow(() -> new RuntimeException("Appointment not found"));
         appointment.setStatus(AppointmentStatus.valueOf(appointmentStatusDto.getStatus().toUpperCase()));
         AppointmentNotificationUpdate notification = new AppointmentNotificationUpdate(appointment.getUserId(), appointment.getStatus(), appointment.getService().getName(), appointment.getDate());
         appointmentRepository.save(appointment);
-        rabbitTemplate.convertAndSend("notificationExchange", "notification.email.appointment.updated", notification);
+        // rabbitTemplate.convertAndSend("notificationExchange", "notification.email.appointment.updated", notification);
+
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(notification);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialise appointment notification", e);
+        }
+        OutboxEventDto dto = new OutboxEventDto(OutboxEventStatus.PENDING,"notification.email.appointment.updated", payload);
+        outboxEventService.createOutboxEvent(dto);
+
         return appointment;
     }
 

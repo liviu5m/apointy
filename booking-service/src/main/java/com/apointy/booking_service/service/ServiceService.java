@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -155,5 +156,12 @@ public class ServiceService {
     public List<BusinessDto> getBusinessBatch(Set<Long> ids) {
         List<BusinessDto> businessDto = userClient.getBusinessBatch(ids);
         return businessDto;
+    }
+
+    public Double getServicePrice(Long id)  {
+      Optional<Service> optionalService = serviceRepository.findById(id);  
+      if(optionalService.isPresent()) {
+        return optionalService.get().getPrice();
+      }else throw new RuntimeException("Service not found");
     }
 }

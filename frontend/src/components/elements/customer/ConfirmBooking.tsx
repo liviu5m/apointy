@@ -1,12 +1,13 @@
 import { createAppointmentFunc } from "@/api/appointment";
 import type { AppointmentData } from "@/lib/Types";
 import { convertEnumServiceDuration } from "@/lib/utils";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { format, parseISO } from "date-fns";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import PaymentModal from "./PaymentModal";
 
 const ConfirmBooking = ({
   setData,
@@ -17,23 +18,35 @@ const ConfirmBooking = ({
 }) => {
   const navigate = useNavigate();
   const idempotencyKey = useRef(crypto.randomUUID());
-  const { mutate: createAppointment } = useMutation({
+
+  const queryClient = useQueryClient();
+  const [payment, setPayment] = useState<{
+    appointmentId: number;
+    clientSecret: string;
+    amount: number;
+  } | null>(null);
+
+  const { mutate: createAppointment, isPending } = useMutation({
     mutationKey: ["create-appointment"],
     mutationFn: () => createAppointmentFunc(data, idempotencyKey.current),
-    onSuccess: (data) => {
-      console.log(data);
-      navigate("/customer/appointments");
+    onSuccess: (res) => {
+      if (res.clientSecret && res.status === "PENDING_PAYMENT") {
+        setPayment({
+          appointmentId: res.appointmentId,
+          clientSecret: res.clientSecret,
+          amount: res.amount,
+        });
+      } else {
+        navigate("/customer/appointments");
+      }
     },
     onError: (err: AxiosError) => {
-      console.log(err);
       toast(err.response?.data as string);
     },
   });
-
   return (
     <div className="p-6">
       <h2 className="text-xl font-semibold mb-6">Confirm Booking</h2>
-
       <div className="bg-slate-50 rounded-lg p-6 mb-6 space-y-4">
         <div className="flex justify-between">
           <span className="text-slate-600">Service</span>
@@ -66,7 +79,6 @@ const ConfirmBooking = ({
           </span>
         </div>
       </div>
-
       <div className="mb-6">
         <label className="block text-sm font-medium text-slate-700 mb-2">
           Add Notes (Optional)
@@ -79,7 +91,6 @@ const ConfirmBooking = ({
           onChange={(e) => setData({ ...data, notes: e.target.value })}
         />
       </div>
-
       <button
         onClick={() => createAppointment()}
         disabled={!data.date || !data.time}
@@ -87,6 +98,32 @@ const ConfirmBooking = ({
       >
         Confirm Booking
       </button>
+      {payment && (
+        <PaymentModal
+          appointmentId={payment.appointmentId}
+          clientSecret={payment.clientSecret}
+          amount={payment.amount}
+          onConfirmed={() => {
+            toast.success("Payment successful, booking confirmed.");
+            navigate("/customer/appointments");
+          }}
+          onFailed={() => {
+            setPayment(null);
+            queryClient.invalidateQueries({
+              queryKey: ["check-availability-appointments"],
+            });
+            toast.error(
+              "Payment failed. The booking was cancelled. Please book again.",
+            );
+          }}
+          onClose={() => {
+            setPayment(null);
+            toast.info(
+              "Payment window closed. Booking is cancelled after 15 minutes.",
+            );
+          }}
+        />
+      )}{" "}
     </div>
   );
 };

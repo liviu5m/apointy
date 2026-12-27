@@ -1,6 +1,24 @@
 spring:
   application:
     name: notification-service
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USER}
+    password: ${DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: 3
+  jpa:
+    properties:
+      hibernate:
+        default_schema: notification_service
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    schemas: notification_service
+    default-schema: notification_service
+    create-schemas: true
   rabbitmq:
     host: ${RABBIT_MQ_HOST}
     port: ${RABBIT_MQ_PORT}
@@ -9,7 +27,14 @@ spring:
     virtual-host: ${RABBIT_MQ_USERNAME}
     ssl:
       enabled: true
-
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 2000
+          multiplier: 2
 brevo:
   api-key: ${BREVO_API_KEY}
   url: https://api.brevo.com/v3/smtp/email
@@ -21,4 +46,3 @@ application:
   services:
     user:
       url: http://user-service:8081
-

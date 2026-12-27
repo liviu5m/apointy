@@ -4,7 +4,17 @@ import { format } from "date-fns";
 
 const baseUrl = import.meta.env.VITE_API_URL;
 
-export async function createAppointmentFunc(data: AppointmentData, idempotencyKey: string) {
+export interface CreateAppointmentResponse {
+  appointmentId: number;
+  clientSecret: string | null;
+  amount: number;
+  status: string;
+}
+
+export async function createAppointmentFunc(
+  data: AppointmentData,
+  idempotencyKey: string,
+): Promise<CreateAppointmentResponse> {
   const response = await axios.post(
     `${baseUrl}/api/appointment`,
     {
@@ -13,8 +23,8 @@ export async function createAppointmentFunc(data: AppointmentData, idempotencyKe
     },
     {
       withCredentials: true,
-      headers: {"Idempotency-Key": idempotencyKey}
-    }
+      headers: { "Idempotency-Key": idempotencyKey },
+    },
   );
   return response.data;
 }
@@ -38,7 +48,7 @@ export async function getAppointmentByOwnerId(status: string) {
 
 export async function updateAppointmentFunc(
   appointment: Appointment,
-  status: string
+  status: string,
 ) {
   const response = await axios.put(
     `${baseUrl}/api/appointment/${appointment.id}`,
@@ -46,14 +56,14 @@ export async function updateAppointmentFunc(
       ...appointment,
       status,
     },
-    { withCredentials: true }
+    { withCredentials: true },
   );
   return response.data;
 }
 
 export async function checkAvailabilityAppointment(
   serviceId: number,
-  date: string
+  date: string,
 ) {
   if (!date) return [];
   const formattedDate = format(date, "yyyy-MM-dd");

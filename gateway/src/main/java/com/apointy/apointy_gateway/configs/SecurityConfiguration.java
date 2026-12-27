@@ -62,7 +62,8 @@ public class SecurityConfiguration {
                 "Content-Type",
                 "Origin",
                 "Accept",
-                "X-Requested-With"
+                "X-Requested-With",
+                "Idempotency-Key"
         ));
         configuration.setAllowCredentials(true);
         configuration.setExposedHeaders(Arrays.asList("Set-Cookie"));

@@ -2,6 +2,7 @@ package com.apointy.booking_service.controllers;
 
 import com.apointy.booking_service.dtos.AppointmentDto;
 import com.apointy.booking_service.dtos.AppointmentStatusDto;
+import com.apointy.booking_service.dtos.CreateAppointmentResponse;
 import com.apointy.booking_service.models.Appointment;
 import com.apointy.booking_service.responses.AppointmentResponse;
 import com.apointy.booking_service.service.AppointmentService;
@@ -26,8 +27,8 @@ public class AppointmentController {
 
     @PostMapping
     public ResponseEntity<?> addAppointment(@Valid @RequestBody AppointmentDto appointmentDto, @RequestHeader("X-User-Id") Long userId, @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
-        Appointment appointment = appointmentService.createAppointment(appointmentDto, userId, idempotencyKey);
-        return ResponseEntity.ok(appointment);
+        CreateAppointmentResponse response = appointmentService.createAppointment(appointmentDto, userId, idempotencyKey);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}/queue-position")

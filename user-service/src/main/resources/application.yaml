@@ -10,8 +10,15 @@ spring:
       hibernate:
         default_schema: user_service
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
+    schemas: user_service
+    default-schema: user_service
+    create-schemas: true
+    table: flyway_schema_history
+    baseline-on-migrate: true
   rabbitmq:
     host: ${RABBIT_MQ_HOST}
     port: ${RABBIT_MQ_PORT}
@@ -38,6 +45,3 @@ security:
   jwt:
     secret-key: ${JWT_SECRET}
     expiration-time: 3600000
-
-
-
