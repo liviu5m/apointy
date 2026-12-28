@@ -76,3 +76,13 @@ export async function checkAvailabilityAppointment(
   });
   return response.data;
 }
+
+export async function getAppointmentPayment(
+  appointmentId: number,
+): Promise<CreateAppointmentResponse> {
+  const response = await axios.get(
+    `${baseUrl}/api/appointment/${appointmentId}/payment`,
+    { withCredentials: true },
+  );
+  return response.data;
+}

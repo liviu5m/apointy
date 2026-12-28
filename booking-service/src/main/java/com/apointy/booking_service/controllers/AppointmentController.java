@@ -59,4 +59,8 @@ public class AppointmentController {
         Appointment appointment = appointmentService.updateAppointment(id, appointmentStatusDto);
         return ResponseEntity.ok(appointment);
     }
+    @GetMapping("/{id}/payment")
+    public ResponseEntity<?> getPayment(@PathVariable Long id, @RequestHeader("X-User-Id") Long userId) {
+        return ResponseEntity.ok(appointmentService.getPaymentForAppointment(id, userId));
+    }
 }

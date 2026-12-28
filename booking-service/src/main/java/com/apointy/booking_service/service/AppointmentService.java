@@ -194,4 +194,8 @@ public class AppointmentService {
             throw new RuntimeException(e);
         }
     }
+
+  public CreateAppointmentResponse getPaymentForAppointment(Long appointmentId, Long userId) {
+      return paymentService.getPaymentForAppointment(appointmentId, userId);
+  }
 }

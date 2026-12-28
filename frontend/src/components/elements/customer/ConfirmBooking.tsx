@@ -26,7 +26,7 @@ const ConfirmBooking = ({
     amount: number;
   } | null>(null);
 
-  const { mutate: createAppointment, isPending } = useMutation({
+  const { mutate: createAppointment } = useMutation({
     mutationKey: ["create-appointment"],
     mutationFn: () => createAppointmentFunc(data, idempotencyKey.current),
     onSuccess: (res) => {

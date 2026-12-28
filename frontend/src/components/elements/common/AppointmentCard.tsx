@@ -4,22 +4,57 @@ import type { Appointment } from "@/lib/Types";
 import { useAppContext } from "@/lib/AppProvider";
 import { Badge } from "./Badge";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { updateAppointmentFunc } from "@/api/appointment";
+import {
+  getAppointmentPayment,
+  updateAppointmentFunc,
+} from "@/api/appointment";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
 import { convertEnumToMins } from "@/lib/utils";
+import { useState } from "react";
+import PaymentModal from "../customer/PaymentModal";
 
 export function AppointmentCard({ appointment }: { appointment: Appointment }) {
   const queryClient = useQueryClient();
   const { user } = useAppContext();
   const role = user?.role.toLowerCase();
 
+  const [payment, setPayment] = useState<{
+    appointmentId: number;
+    clientSecret: string;
+    amount: number;
+  } | null>(null);
+  const [openingPay, setOpeningPay] = useState(false);
+
+  const handlePayNow = async () => {
+    setOpeningPay(true);
+    try {
+      const res = await getAppointmentPayment(appointment.id);
+      if (res.clientSecret) {
+        setPayment({
+          appointmentId: res.appointmentId,
+          clientSecret: res.clientSecret,
+          amount: res.amount,
+        });
+      } else {
+        toast.error("This booking can no longer be paid. Please book again.");
+      }
+    } catch {
+      toast.error("Could not open payment.");
+    } finally {
+      setOpeningPay(false);
+    }
+  };
   const statusColors = {
     pending: "warning",
+    pending_payment: "warning",
     confirmed: "success",
     cancelled: "danger",
     completed: "default",
+    expired: "default",
+    no_show: "default",
   } as const;
+
   const formattedDate = format(
     parseISO(appointment.date),
     "EEEE, MMMM d, yyyy",
@@ -90,8 +125,10 @@ export function AppointmentCard({ appointment }: { appointment: Appointment }) {
               ]
             }
           >
-            {appointment.status.toLowerCase().charAt(0).toUpperCase() +
-              appointment.status.toLowerCase().slice(1)}
+            {appointment.status
+              .toLowerCase()
+              .replace("_", " ")
+              .replace(/^./, (c) => c.toUpperCase())}
           </Badge>
         </div>
 
@@ -112,6 +149,16 @@ export function AppointmentCard({ appointment }: { appointment: Appointment }) {
               <p className="italic">"{appointment.notes}"</p>
             </div>
           )}
+          {role === "customer" &&
+            appointment.status.toLowerCase() === "pending_payment" && (
+              <div className="flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-3">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-px text-amber-600" />
+                <p>
+                  The slot is held for 15 minutes. After that the booking is
+                  cancelled.
+                </p>
+              </div>
+            )}
         </div>
 
         <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
@@ -125,7 +172,6 @@ export function AppointmentCard({ appointment }: { appointment: Appointment }) {
                 Confirm
               </button>
             )}
-
           {role === "business_owner" &&
             appointment.status.toLowerCase() === "confirmed" && (
               <button
@@ -136,7 +182,16 @@ export function AppointmentCard({ appointment }: { appointment: Appointment }) {
                 Complete
               </button>
             )}
-
+          {role === "customer" &&
+            appointment.status.toLowerCase() === "pending_payment" && (
+              <button
+                onClick={handlePayNow}
+                disabled={openingPay}
+                className="text-white bg-cyan-600 hover:bg-cyan-700 px-4 py-2 rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                {openingPay ? "Opening..." : "Pay now"}
+              </button>
+            )}
           {(appointment.status.toLowerCase() == "pending" ||
             appointment.status.toLowerCase() == "confirmed") && (
             <button
@@ -149,6 +204,33 @@ export function AppointmentCard({ appointment }: { appointment: Appointment }) {
           )}
         </div>
       </div>
+      {payment && (
+        <PaymentModal
+          appointmentId={payment.appointmentId}
+          clientSecret={payment.clientSecret}
+          amount={payment.amount}
+          onConfirmed={() => {
+            setPayment(null);
+            queryClient.invalidateQueries({
+              queryKey: ["get-user-appointments"],
+            });
+            toast.success("Payment successful, booking confirmed.");
+          }}
+          onFailed={() => {
+            setPayment(null);
+            queryClient.invalidateQueries({
+              queryKey: ["get-user-appointments"],
+            });
+            toast.error("Payment failed. The booking was cancelled.");
+          }}
+          onClose={() => {
+            setPayment(null);
+            toast.info(
+              "Payment closed. Booking is cancelled after 15 minutes.",
+            );
+          }}
+        />
+      )}{" "}
     </div>
   );
 }

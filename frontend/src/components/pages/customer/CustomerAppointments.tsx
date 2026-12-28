@@ -17,7 +17,9 @@ const CustomerAppointments = () => {
     ? []
     : appointments.filter(
         (appointment: Appointment) =>
-          appointment.status == "PENDING" || appointment.status == "CONFIRMED"
+          appointment.status == "PENDING_PAYMENT" ||
+          appointment.status == "PENDING" ||
+          appointment.status == "CONFIRMED"
       );
 
   const pastAppointments = isPending

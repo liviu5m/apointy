@@ -18,7 +18,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
+import com.stripe.model.Refund;
 import com.stripe.param.PaymentIntentCreateParams;
+import com.stripe.param.RefundCreateParams;
 
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
@@ -133,12 +135,17 @@ public class PaymentService{
 
   public void confirmPayment(String providerId) {
       Payment payment = paymentRepository.findByProviderIdWithAppointment(providerId).orElse(null);
-      if (payment == null || payment.getStatus() == PaymentStatus.SUCCEEDED) {
+      if (payment == null
+              || payment.getStatus() == PaymentStatus.SUCCEEDED
+              || payment.getStatus() == PaymentStatus.REFUNDED) {
           return;
       }
   
       Appointment appointment = payment.getAppointment();
-      if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
+
+      if (appointment.getStatus() == AppointmentStatus.CANCELLED
+              || appointment.getStatus() == AppointmentStatus.EXPIRED) {
+          refundPayment(payment);
           return;
       }
   
@@ -220,6 +227,34 @@ public class PaymentService{
       }
   }
 
+  public CreateAppointmentResponse getPaymentForAppointment(Long appointmentId, Long userId) {
+      Appointment appointment = appointmentRepository.findById(appointmentId)
+              .orElseThrow(() -> new RuntimeException("Appointment not found"));
+  
+      if (!appointment.getUserId().equals(userId)) {
+          throw new RuntimeException("Not your appointment");
+      }
+  
+      Payment payment = findByAppointmentId(appointmentId);
+      return buildResponse(appointment, payment);
+  }
+  private void refundPayment(Payment payment) {
+      try {
+          RefundCreateParams params = RefundCreateParams.builder()
+                  .setPaymentIntent(payment.getProviderId())
+                  .build();
+          Refund refund = Refund.create(params);
+  
+          payment.setStatus(PaymentStatus.REFUNDED);
+          paymentRepository.save(payment);
+  
+          log.warn("Payment {} refunded ({}). Appointment {} was already cancelled.",
+                  payment.getProviderId(), refund.getId(), payment.getAppointment().getId());
+      } catch (StripeException e) {
+          log.error("Refund failed for payment {}", payment.getProviderId(), e);
+          throw new IllegalStateException("Refund failed", e);
+      }
+  }
 }
 
  

@@ -27,6 +27,18 @@ Known gaps, all real:
 5. No outbox. If the broker is down, the email is lost.
 6. Almost no tests. Five context tests only.
 
+### Progress
+
+| Phase | Status | Proof |
+|---|---|---|
+| 1 — Stop double booking | done | partial unique index + `409` handler + `DoubleBookingTest` |
+| 2 — Idempotency | done | `idempotency_key` table + `IdempotencyTest` |
+| 3 — Migrations | done | Flyway `V1`–`V6`, `ddl-auto: validate` |
+| 4 — Never lose an email | done | `outbox_event` + 1 s sender + `processed_event` + `OutboxRetryTest` |
+| 5 — Payment | done | Stripe test mode, webhook guard, hold + cancel, refund + `PaymentWebhookTest`, `CancelFreesSlotTest` |
+| 6 — Proof and numbers | done (1 of 3 numbers measured, see Phase 6) | README flow picture + 7 passing tests |
+| 7 — AI feature | next | not started |
+
 ---
 
 ## Phase 1 — Stop double booking
@@ -106,14 +118,19 @@ Concept to learn: the saga pattern, compensation, and why a payment must be idem
 
 Goal: you can show the work, not just describe it.
 
-1. Five integration tests with Testcontainers:
-   - same slot twice → one booking
-   - same key twice → one row
-   - outbox retry after a broker restart
-   - payment webhook twice → one payment
-   - cancel frees the slot
-2. README section with one request-flow picture.
-3. Three measured numbers: bookings per second, duplicate rate (must be 0), email delay p95.
+**Status: done.**
+
+1. Five integration tests with Testcontainers — **done**, all pass with `cd booking-service && sh mvnw clean test`:
+   - `DoubleBookingTest` — same slot twice → one booking
+   - `IdempotencyTest` — same key twice → one row; different body → conflict
+   - `OutboxRetryTest` — broker failure keeps the row `PENDING`, retry sends it when the broker works
+   - `PaymentWebhookTest` — payment webhook twice → one payment, one email event
+   - `CancelFreesSlotTest` — cancel frees the slot
+2. README section with one request-flow picture — **done** (`Booking and payment request flow` in README).
+3. Three measured numbers:
+   - duplicate rate (must be 0) — **measured: 0** (parallel same-slot bookings in `DoubleBookingTest` create one row)
+   - bookings per second — **not measured** (depends on host and DB location; optional, measure with a load script and state the conditions)
+   - email delay p95 — **not measured** (compare `outbox_event.created_at` with `processed_event.processed_at` on ~100 bookings; optional)
 
 Concept to learn: a test that runs the real database and the real broker catches what a mock hides.
 

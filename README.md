@@ -41,14 +41,47 @@ Apointy is organized as a set of Spring Boot microservices plus a React SPA fron
 - **booking-service**
   - Manages services, service categories and business holidays.
   - Appointment creation, availability checks and status updates.
+  - Double-booking guard: a partial unique index on (`service_id`, `date`, `time`) for active appointments returns `409` on the second request.
+  - Idempotency: `Idempotency-Key` header, stored request hash and stored answer, `409` on a key reuse with a different body.
+  - Transactional outbox: appointment + idempotency key + outbox event in one transaction; a sender runs every second and retries with backoff.
+  - Stripe payments: `PENDING_PAYMENT` booking, payment intent, webhook with duplicate event guard, 15-minute hold, refund if payment succeeds after cancel/expire.
   - Talks to user-service via REST client for user/business information.
-  - Publishes appointment events and reminders to RabbitMQ.
 
 - **notification-service**
   - Consumes RabbitMQ messages from user-service and booking-service.
   - Sends email notifications (verification, appointment updates, reminders) via Brevo.
+  - Keeps a `processed_event` table keyed by the outbox event id, so a repeated message is skipped.
 
 All services are wired together via **docker-compose** on a shared network (`apointy-network`).
+
+### Booking and payment request flow
+
+```mermaid
+flowchart TD
+    A[Browser] --> B[Gateway: JWT check]
+    B --> C[booking-service: POST /api/appointment]
+    C --> D{Idempotency-Key seen?}
+    D -- same key, same body --> R[Return stored booking answer]
+    D -- same key, different body --> X[409 Conflict]
+    D -- new or no key --> T[One database transaction]
+    T --> T1[Insert appointment PENDING_PAYMENT<br/>unique active slot index]
+    T --> T2[Insert idempotency_key]
+    T --> T3[Insert outbox_event PENDING]
+    T1 --> P[Stripe PaymentIntent.create<br/>insert payment PENDING]
+    T3 --> O[Outbox sender: every 1 second]
+    O --> MQ[(RabbitMQ)]
+    MQ --> N[notification-service<br/>skip if processed_event has id<br/>else send email + save processed_event]
+    S[Stripe webhook] --> W[booking-service: handleEvent]
+    W --> E{stripe_event id seen?}
+    E -- yes --> I[Ignore duplicate]
+    E -- no --> F{payment already SUCCEEDED or REFUNDED?}
+    F -- yes --> I2[Do nothing]
+    F -- no --> G{appointment CANCELLED or EXPIRED?}
+    G -- yes --> RF[Refund via Stripe, payment REFUNDED]
+    G -- no --> CF[payment SUCCEEDED, appointment CONFIRMED, outbox email]
+```
+
+The unique slot index covers only active statuses (`status NOT IN ('CANCELLED', 'EXPIRED')`), so cancelling a booking frees the slot while keeping the row for history.
 
 ---
 
@@ -92,7 +125,7 @@ All services are wired together via **docker-compose** on a shared network (`apo
 Routes under `/customer/*` are protected by **CustomerRoute**.
 
 - **Customer Dashboard** (`/customer/dashboard`)
-  - Fetches the customer’s appointments with `getAppointmentByUserId`.
+  - Fetches the customerï¿½s appointments with `getAppointmentByUserId`.
   - Key metrics:
     - Upcoming appointments (PENDING/CONFIRMED and today or future).
     - Pending requests count.
@@ -122,7 +155,7 @@ Routes under `/owner/*` are protected by **OwnerRoute**.
 
 - **Owner Dashboard** (`/owner/dashboard`)
   - Metrics for the logged-in business owner:
-    - Today’s appointments.
+    - Todayï¿½s appointments.
     - Pending requests.
     - Active services.
   - "Upcoming Schedule" section:
@@ -148,11 +181,11 @@ Routes under `/owner/*` are protected by **OwnerRoute**.
   - Filters appointments by status (`all`, `pending`, `confirmed`, `completed`, `canceled`).
   - Uses `getAppointmentByOwnerId(status)` and `AppointmentCard`.
 
-- **Today’s Queue** (`/owner/queue`)
-  - Queue view just for today’s appointments.
+- **Todayï¿½s Queue** (`/owner/queue`)
+  - Queue view just for todayï¿½s appointments.
   - Determines the "current" appointment index automatically.
   - `QueueAppointmentCard` lets you progress through the queue and update statuses (e.g., COMPLETED, NO_SHOW, etc.).
-  - Shows message when all of today’s appointments are processed.
+  - Shows message when all of todayï¿½s appointments are processed.
 
 ### Shared UI Components & UX
 - Reusable components like `Header`, `Footer`, `Loader`, `Modal`, `Pagination`.
@@ -179,12 +212,12 @@ Main responsibilities:
 
 Key components:
 - `AuthenticationController` & `AuthenticationService`:
-  - `/auth/signup` – register user with role and credentials.
-  - `/auth/login` – email/password login, sets secure cookies for the frontend.
-  - `/auth/verify` – verify account by code.
-  - `/auth/resend` – resend verification code.
-  - `/auth/password-email`, `/auth/password-code`, `/auth/password-code-resend`, `/auth/password-reset` – full password reset pipeline.
-  - `/auth/google-sync` – transforms a Google access token and chosen role into an application user.
+  - `/auth/signup` ï¿½ register user with role and credentials.
+  - `/auth/login` ï¿½ email/password login, sets secure cookies for the frontend.
+  - `/auth/verify` ï¿½ verify account by code.
+  - `/auth/resend` ï¿½ resend verification code.
+  - `/auth/password-email`, `/auth/password-code`, `/auth/password-code-resend`, `/auth/password-reset` ï¿½ full password reset pipeline.
+  - `/auth/google-sync` ï¿½ transforms a Google access token and chosen role into an application user.
 - `UserController` & `UserService`:
   - Fetch currently authenticated user (used by frontend `getUser`).
   - Manage core user data.
@@ -291,70 +324,70 @@ There is no root `.env`, but each microservice has its own.
 
 ### frontend/.env
 
-- `VITE_API_URL` – Base URL of the gateway (e.g. `http://localhost:8080`).
+- `VITE_API_URL` ï¿½ Base URL of the gateway (e.g. `http://localhost:8080`).
 
 ### gateway/.env
 
 Used by the API gateway for JWT and OAuth2.
 
-- `JWT_SECRET` – Secret key used to sign and verify JWTs.
-- `EUREKA_URI` (or equivalent) – URL of the Eureka server (e.g. `http://eureka-server:8761/eureka`).
-- `GOOGLE_CLIENT_ID` – OAuth2 client ID for Google.
-- `GOOGLE_CLIENT_SECRET` – OAuth2 client secret for Google.
+- `JWT_SECRET` ï¿½ Secret key used to sign and verify JWTs.
+- `EUREKA_URI` (or equivalent) ï¿½ URL of the Eureka server (e.g. `http://eureka-server:8761/eureka`).
+- `GOOGLE_CLIENT_ID` ï¿½ OAuth2 client ID for Google.
+- `GOOGLE_CLIENT_SECRET` ï¿½ OAuth2 client secret for Google.
 
 ### user-service/.env
 
 Authentication, users and business profiles.
 
 - **Database**
-  - `DATABASE_URL` – JDBC url for the PostgreSQL instance used by user-service.
-  - `DATABASE_USER` – Database username.
-  - `DATABASE_PASSWORD` – Database password.
+  - `DATABASE_URL` ï¿½ JDBC url for the PostgreSQL instance used by user-service.
+  - `DATABASE_USER` ï¿½ Database username.
+  - `DATABASE_PASSWORD` ï¿½ Database password.
 - **JWT & Security**
-  - `JWT_SECRET` – Secret used by user-service when issuing tokens.
+  - `JWT_SECRET` ï¿½ Secret used by user-service when issuing tokens.
 - **Email / Brevo**
-  - `BREVO_API_KEY` – API key used for transactional emails.
+  - `BREVO_API_KEY` ï¿½ API key used for transactional emails.
 - **Cloudinary** (media uploads)
-  - `CLOUDINARY_CLOUD_NAME` – Cloudinary cloud name.
-  - `CLOUDINARY_API_KEY` – Cloudinary API key.
-  - `CLOUDINARY_API_SECRET` – Cloudinary API secret.
+  - `CLOUDINARY_CLOUD_NAME` ï¿½ Cloudinary cloud name.
+  - `CLOUDINARY_API_KEY` ï¿½ Cloudinary API key.
+  - `CLOUDINARY_API_SECRET` ï¿½ Cloudinary API secret.
 - **RabbitMQ** (messaging to notification-service)
-  - `RABBIT_MQ_HOST` – RabbitMQ host.
-  - `RABBIT_MQ_PORT` – RabbitMQ port.
-  - `RABBIT_MQ_USERNAME` – RabbitMQ username.
-  - `RABBIT_MQ_PASSWORD` – RabbitMQ password.
+  - `RABBIT_MQ_HOST` ï¿½ RabbitMQ host.
+  - `RABBIT_MQ_PORT` ï¿½ RabbitMQ port.
+  - `RABBIT_MQ_USERNAME` ï¿½ RabbitMQ username.
+  - `RABBIT_MQ_PASSWORD` ï¿½ RabbitMQ password.
 - **Service discovery**
-  - `EUREKA_URI` – URL of the Eureka registry.
+  - `EUREKA_URI` ï¿½ URL of the Eureka registry.
 
 ### booking-service/.env
 
 Manages services, appointments and holidays.
 
 - **Database**
-  - `DATABASE_URL` – JDBC url for the booking-service PostgreSQL database.
-  - `DATABASE_USER` – Database username.
-  - `DATABASE_PASSWORD` – Database password.
+  - `DATABASE_URL` ï¿½ JDBC url for the booking-service PostgreSQL database.
+  - `DATABASE_USER` ï¿½ Database username.
+  - `DATABASE_PASSWORD` ï¿½ Database password.
 - **RabbitMQ**
-  - `RABBIT_MQ_HOST` – RabbitMQ host.
-  - `RABBIT_MQ_PORT` – RabbitMQ port.
-  - `RABBIT_MQ_USERNAME` – RabbitMQ username.
-  - `RABBIT_MQ_PASSWORD` – RabbitMQ password.
+  - `RABBIT_MQ_HOST` ï¿½ RabbitMQ host.
+  - `RABBIT_MQ_PORT` ï¿½ RabbitMQ port.
+  - `RABBIT_MQ_USERNAME` ï¿½ RabbitMQ username.
+  - `RABBIT_MQ_PASSWORD` ï¿½ RabbitMQ password.
 - **Service discovery**
-  - `EUREKA_URI` – URL of the Eureka registry.
+  - `EUREKA_URI` ï¿½ URL of the Eureka registry.
 
 ### notification-service/.env
 
 Consumes events and sends emails.
 
 - **RabbitMQ**
-  - `RABBIT_MQ_HOST` – RabbitMQ host.
-  - `RABBIT_MQ_PORT` – RabbitMQ port.
-  - `RABBIT_MQ_USERNAME` – RabbitMQ username.
-  - `RABBIT_MQ_PASSWORD` – RabbitMQ password.
+  - `RABBIT_MQ_HOST` ï¿½ RabbitMQ host.
+  - `RABBIT_MQ_PORT` ï¿½ RabbitMQ port.
+  - `RABBIT_MQ_USERNAME` ï¿½ RabbitMQ username.
+  - `RABBIT_MQ_PASSWORD` ï¿½ RabbitMQ password.
 - **Email / Brevo**
-  - `BREVO_API_KEY` – API key for sending notification emails.
+  - `BREVO_API_KEY` ï¿½ API key for sending notification emails.
 - **Service discovery**
-  - `EUREKA_URI` – URL of the Eureka registry.
+  - `EUREKA_URI` ï¿½ URL of the Eureka registry.
 
 ### eureka-server/application.yaml
 
@@ -396,6 +429,35 @@ Consumes events and sends emails.
 - **Cloudinary** for media storage.
 - **Jakarta Validation** and **Spring Validation** for payload validation.
 - **Lombok** for reducing boilerplate.
+
+---
+
+## Tests and Proof
+
+Integration tests run against real PostgreSQL 16 and RabbitMQ 3.13 in Docker (`Testcontainers`). They use a throwaway database and a throwaway broker, never the `.env` database and never live Stripe.
+
+```bash
+cd booking-service
+sh mvnw clean test
+```
+
+| Test | What it proves |
+|---|---|
+| `DoubleBookingTest` | Two bookings for the same slot at the same time â†’ one row, one `DataIntegrityViolationException` |
+| `IdempotencyTest` | Same `Idempotency-Key` twice â†’ same answer, one row, one `startPayment` call; different body â†’ `409` conflict |
+| `OutboxRetryTest` | Broker failure keeps the outbox row `PENDING`, bumps `tries`, sets a future `nextAttemptAt`; when the broker works again the row becomes `SENT` |
+| `PaymentWebhookTest` | Same `payment_intent.succeeded` event twice â†’ payment `SUCCEEDED`, appointment `CONFIRMED`, one `stripe_event` row, one email event |
+| `CancelFreesSlotTest` | Cancel a booking, book the same slot again â†’ new booking is allowed, both rows kept |
+
+Use `sh mvnw clean test` (with `clean`) so stale IDE-compiled classes in `target/` are removed first.
+
+### Numbers
+
+| Number | Value | How it is measured |
+|---|---|---|
+| Duplicate rate, same slot, parallel requests | **0** | `DoubleBookingTest` fires two parallel bookings at one slot: 1 row created, 1 rejected. Extra rows / requests = 0. |
+| Bookings per second | not measured | Needs the running stack and a load script (e.g. `xargs -P` + `curl` or k6). Report successes / wall time with the conditions (clients, DB location). |
+| Email delay p95 | not measured | Compare `booking_service.outbox_event.created_at` with `notification_service.processed_event.processed_at` (same id) over ~100 bookings, then take the 95th percentile. |
 
 ---
 
@@ -444,10 +506,10 @@ Open the printed Vite dev server URL (usually `http://localhost:5173`) and the a
 
 Inside `frontend/`:
 
-- `npm run dev` – Start the Vite dev server.
-- `npm run build` – Type-check and build the production bundle.
-- `npm run lint` – Run ESLint across the codebase.
-- `npm run preview` – Preview the production build locally.
+- `npm run dev` ï¿½ Start the Vite dev server.
+- `npm run build` ï¿½ Type-check and build the production bundle.
+- `npm run lint` ï¿½ Run ESLint across the codebase.
+- `npm run preview` ï¿½ Preview the production build locally.
 
 ---
 
