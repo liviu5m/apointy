@@ -48,4 +48,17 @@ public interface ServiceRepository extends JpaRepository<Service, Long> {
 
     @Query("SELECT MIN(s.price) as minPrice, MAX(s.price) as maxPrice FROM Service s WHERE s.available = true")
     Object[] getPriceRange();
+
+
+    @Query("SELECT s FROM Service s LEFT JOIN FETCH s.category c " +
+          "WHERE s.available = true " +
+          "AND (CAST(:query AS string) IS NULL OR s.name ILIKE CONCAT('%', CAST(:query AS string), '%')) " +
+          "AND (CAST(:category AS string) IS NULL OR c.name ILIKE CONCAT('%', CAST(:category AS string), '%')) " +
+          "AND (CAST(:maxPrice AS double) IS NULL OR s.price <= :maxPrice) " +
+          "ORDER BY s.price ASC")
+    List<Service> searchAvailableServices(@Param("query") String query,
+                                          @Param("category") String category,
+                                          @Param("maxPrice") Double maxPrice,
+                                          Pageable pageable);
+
 }

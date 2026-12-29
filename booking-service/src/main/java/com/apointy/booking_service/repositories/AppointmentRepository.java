@@ -46,4 +46,47 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             @Param("endTime") LocalTime endTime,
             @Param("status") AppointmentStatus status
     );
+
+
+    @Query(value = """
+            WITH svc AS (
+                SELECT id, name, start_time, end_time,
+                      CASE duration WHEN 'MIN_15' THEN 15 WHEN 'MIN_30' THEN 30 WHEN 'MIN_45' THEN 45
+                                    WHEN 'HOUR_1' THEN 60 WHEN 'HOUR_1_5' THEN 90 WHEN 'HOUR_2' THEN 120 END AS mins
+                FROM booking_service.service
+                WHERE available = true AND (CAST(:serviceId AS bigint) IS NULL OR id = CAST(:serviceId AS bigint))
+            ),
+            grid AS (
+                SELECT svc.id, svc.name, d::date AS day, t AS slot,
+                      ROW_NUMBER() OVER (PARTITION BY svc.id ORDER BY d, t) AS rn
+                FROM svc
+                CROSS JOIN generate_series(CAST(:fromDate AS timestamp), CAST(:toDate AS timestamp), interval '1 day') d
+                CROSS JOIN LATERAL generate_series(
+                    d::date + svc.start_time,
+                    d::date + svc.end_time - make_interval(mins => svc.mins),
+                    make_interval(mins => svc.mins)
+                ) t
+                WHERE t::time >= CAST(:fromTime AS time)
+                  AND t::time <= CAST(:toTime AS time)
+                  AND (d::date > :today OR (d::date = :today AND t::time > CAST(:now AS time)))
+                  AND NOT EXISTS (
+                      SELECT 1 FROM booking_service.appointment a
+                      WHERE a.service_id = svc.id AND a.date = d::date AND a.time = t::time
+                        AND a.status NOT IN ('CANCELLED', 'EXPIRED')
+                  )
+            )
+            SELECT id, name, to_char(day, 'YYYY-MM-DD'), to_char(slot, 'HH24:MI')
+            FROM grid
+            WHERE CAST(:serviceId AS bigint) IS NOT NULL OR rn = 1
+            ORDER BY day, slot, id
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Object[]> findFreeSlots(@Param("serviceId") Long serviceId,
+                                @Param("fromDate") LocalDate fromDate,
+                                @Param("toDate") LocalDate toDate,
+                                @Param("fromTime") LocalTime fromTime,
+                                @Param("toTime") LocalTime toTime,
+                                @Param("today") LocalDate today,
+                                @Param("now") LocalTime now,
+                                @Param("limit") int limit);
 }

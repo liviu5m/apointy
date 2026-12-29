@@ -1,0 +1,63 @@
+{
+  "functionDeclarations": [
+    {
+      "name": "searchServices",
+      "description": "Search the public service catalog by name, category and max price. Use for 'haircut', 'massage under $200'.",
+      "parameters": {
+        "type": "OBJECT",
+        "properties": {
+          "query": { "type": "STRING", "description": "words from the user" },
+          "category": {
+            "type": "STRING",
+            "description": "category name, for example Hair"
+          },
+          "maxPrice": {
+            "type": "INTEGER",
+            "description": "price in dollars ($)"
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "findSlots",
+      "description": "Free times for one service, or for all services if serviceId is missing. Filter by date range, hour range and limit.",
+      "parameters": {
+        "type": "OBJECT",
+        "properties": {
+          "serviceId": {
+            "type": "INTEGER",
+            "description": "leave out to check all services"
+          },
+          "fromDate": {
+            "type": "STRING",
+            "description": "first day, YYYY-MM-DD"
+          },
+          "toDate": { "type": "STRING", "description": "last day, YYYY-MM-DD" },
+          "fromTime": { "type": "STRING", "description": "HH:mm" },
+          "toTime": { "type": "STRING", "description": "HH:mm" },
+          "limit": { "type": "INTEGER", "description": "1 to 10" }
+        },
+        "required": ["fromDate"]
+      }
+    },
+    {
+      "name": "findFreeServices",
+      "description": "Services that have a free slot in a date and hour range. Use when the user asks who is free at some time.",
+      "parameters": {
+        "type": "OBJECT",
+        "properties": {
+          "fromDate": {
+            "type": "STRING",
+            "description": "first day, YYYY-MM-DD"
+          },
+          "toDate": { "type": "STRING", "description": "last day, YYYY-MM-DD" },
+          "fromTime": { "type": "STRING", "description": "HH:mm" },
+          "toTime": { "type": "STRING", "description": "HH:mm" },
+          "limit": { "type": "INTEGER", "description": "1 to 10" }
+        },
+        "required": ["fromDate"]
+      }
+    }
+  ]
+}
