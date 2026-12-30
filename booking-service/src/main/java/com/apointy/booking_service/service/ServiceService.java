@@ -2,24 +2,16 @@ package com.apointy.booking_service.service;
 
 import com.apointy.booking_service.clients.UserClient;
 import com.apointy.booking_service.dtos.BusinessDto;
-import com.apointy.booking_service.dtos.PriceDto;
 import com.apointy.booking_service.dtos.ServiceDto;
 import com.apointy.booking_service.dtos.UserDto;
 import com.apointy.booking_service.enums.ServiceDuration;
-import com.apointy.booking_service.models.Appointment;
 import com.apointy.booking_service.models.Service;
 import com.apointy.booking_service.models.ServiceCategory;
 import com.apointy.booking_service.repositories.ServiceRepository;
-import com.apointy.booking_service.responses.AppointmentResponse;
 import com.apointy.booking_service.responses.ServiceResponse;
-import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.web.bind.annotation.RequestBody;
-
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,7 +67,8 @@ public class ServiceService {
                     service.getCreatedAt(),
                     businessDto,
                     service.getStartTime(),
-                    service.getEndTime()
+                    service.getEndTime(),
+                    service.getBreakTime()
             );
         });
     }
@@ -86,7 +79,7 @@ public class ServiceService {
 
     public Service createService(ServiceDto serviceDto, Long userId) {
         ServiceCategory category = serviceCategoryService.getCategoryById(serviceDto.getCategoryId());
-        Service service = new Service(userId, serviceDto.getName(), ServiceDuration.valueOf(serviceDto.getDuration()), serviceDto.getPrice() , category, serviceDto.getDescription(), serviceDto.getAvailable(), serviceDto.getStartTime(), serviceDto.getEndTime());
+        Service service = new Service(userId, serviceDto.getName(), ServiceDuration.valueOf(serviceDto.getDuration()), serviceDto.getPrice() , category, serviceDto.getDescription(), serviceDto.getAvailable(), serviceDto.getStartTime(), serviceDto.getEndTime(), serviceDto.getBreakTime());
         return serviceRepository.save(service);
     }
 
@@ -120,7 +113,8 @@ public class ServiceService {
                     service.getCreatedAt(),
                     businessDto,
                     service.getStartTime(),
-                    service.getEndTime()
+                    service.getEndTime(),
+                    service.getBreakTime()
             );
             return response;
         }).toList();
@@ -136,6 +130,7 @@ public class ServiceService {
         service.setAvailable(serviceDto.getAvailable());
         service.setStartTime(serviceDto.getStartTime());
         service.setEndTime(serviceDto.getEndTime());
+        service.setBreakTime(serviceDto.getBreakTime());
         return serviceRepository.save(service);
     }
 

@@ -49,7 +49,7 @@ class PaymentWebhookTest extends AbstractIntegrationTest {
 
         ServiceCategory category = categoryRepository.save(new ServiceCategory("Hair"));
         Service service = serviceRepository.save(new Service(1L, "Cut", ServiceDuration.MIN_30, 50.0,
-                category, "desc", true, LocalTime.of(9, 0), LocalTime.of(17, 0)));
+                category, "desc", true, LocalTime.of(9, 0), LocalTime.of(17, 0), 10));
 
         appointment = new Appointment(service, 7L, LocalDate.now().plusDays(4), LocalTime.of(10, 0),
                 "note", AppointmentStatus.PENDING_PAYMENT);

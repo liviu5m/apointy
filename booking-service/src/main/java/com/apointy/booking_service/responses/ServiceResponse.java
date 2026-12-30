@@ -24,8 +24,9 @@ public class ServiceResponse {
     private BusinessDto businessDto;
     private LocalTime startTime;
     private LocalTime endTime;
+    private int breakTime;
 
-    public ServiceResponse(Long id, String name, ServiceDuration duration, Double price, ServiceCategory category, String description, Boolean available, Date createdAt, BusinessDto businessDto, LocalTime startTime, LocalTime endTime) {
+    public ServiceResponse(Long id, String name, ServiceDuration duration, Double price, ServiceCategory category, String description, Boolean available, Date createdAt, BusinessDto businessDto, LocalTime startTime, LocalTime endTime, int breakTime) {
         this.id = id;
         this.name = name;
         this.duration = duration;
@@ -37,5 +38,6 @@ public class ServiceResponse {
         this.businessDto = businessDto;
         this.startTime = startTime;
         this.endTime = endTime;
+        this.breakTime = breakTime;
     }
 }

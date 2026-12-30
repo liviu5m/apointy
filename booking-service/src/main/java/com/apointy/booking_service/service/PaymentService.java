@@ -2,7 +2,6 @@ package com.apointy.booking_service.service;
  
 import com.apointy.booking_service.dtos.CreateAppointmentResponse;
 import com.apointy.booking_service.dtos.OutboxEventDto;
-import com.apointy.booking_service.dtos.PaymentDto;
 import com.apointy.booking_service.enums.AppointmentStatus;
 import com.apointy.booking_service.enums.OutboxEventStatus;
 import com.apointy.booking_service.enums.PaymentStatus;
@@ -10,7 +9,6 @@ import com.apointy.booking_service.models.Appointment;
 import com.apointy.booking_service.models.Payment;
 import com.apointy.booking_service.models.StripeEvent;
 import com.apointy.booking_service.repositories.AppointmentRepository;
-import com.apointy.booking_service.repositories.IdempotencyKeyRepository;
 import com.apointy.booking_service.repositories.PaymentRepository;
 import com.apointy.booking_service.repositories.StripeEventRepository;
 import com.apointy.booking_service.request.AppointmentNotificationUpdate;
@@ -89,7 +87,17 @@ public class PaymentService{
               && payment.getProviderId() != null) {
           try {
               PaymentIntent intent = PaymentIntent.retrieve(payment.getProviderId());
-              clientSecret = intent.getClientSecret();
+              String intentStatus = intent.getStatus();
+ 
+              if ("succeeded".equals(intentStatus)) {
+                  confirmPayment(payment.getProviderId());
+                  appointment.setStatus(AppointmentStatus.CONFIRMED);
+              } else if ("canceled".equals(intentStatus)) {
+                  failPayment(payment.getProviderId());
+                  appointment.setStatus(AppointmentStatus.CANCELLED);
+              } else {
+                  clientSecret = intent.getClientSecret();
+              }
           } catch (StripeException e) {
               throw new IllegalStateException("Could not load payment", e);
           }
@@ -109,8 +117,6 @@ public class PaymentService{
     .orElse(null);
     return payment;
   }
-
-
 
   @Transactional
   public void handleEvent(String eventId, String type, String providerId) {

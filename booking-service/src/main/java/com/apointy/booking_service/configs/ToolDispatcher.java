@@ -1,6 +1,7 @@
 package com.apointy.booking_service.configs;
  
 import com.apointy.booking_service.repositories.AppointmentRepository;
+import com.apointy.booking_service.repositories.BusinessHolidayRepository;
 import com.apointy.booking_service.repositories.ServiceRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
  
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -19,12 +21,14 @@ public class ToolDispatcher {
  
     private final ServiceRepository serviceRepository;
     private final AppointmentRepository appointmentRepository;
+    private final BusinessHolidayRepository businessHolidayRepository;
  
     public Object run(String name, JsonNode args) {
         return switch (name) {
             case "searchServices" -> searchServices(args);
             case "findSlots" -> findSlots(args);
             case "findFreeServices" -> findFreeServices(args);
+            case "findHolidays" -> findHolidays(args);
             default -> Map.of("error", "unknown tool");
         };
     }
@@ -84,7 +88,52 @@ public class ToolDispatcher {
                 .collect(Collectors.toList());
         return Map.of("services", services);
     }
- 
+    private Object findHolidays(JsonNode args) {
+        LocalDate today = LocalDate.now();
+        LocalDate from = dateOr(args, "fromDate", today);
+        LocalDate to   = dateOr(args, "toDate", from);
+
+        if (from.isBefore(today)) from = today;
+        if (to.isBefore(from))    to = from;
+        if (to.isAfter(from.plusDays(14))) to = from.plusDays(14);
+
+        Long serviceId = args.hasNonNull("serviceId")
+                ? args.get("serviceId").asLong()
+                : null;
+
+        LocalTime fromTime = timeOr(args, "fromTime", LocalTime.MIN);
+        LocalTime toTime   = timeOr(args, "toTime",   LocalTime.of(23, 59, 59));
+        if (toTime.isBefore(fromTime)) toTime = fromTime;
+
+        int limit = limit(args);   
+
+        List<Map<String, Object>> holidays = businessHolidayRepository
+                .findHolidays(serviceId, from, to, fromTime, toTime)
+                .stream()
+                .limit(limit)
+                .map(r -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("holidayId",     r[0]);
+                    m.put("serviceId",     r[1]);
+                    m.put("name",          r[2]);
+                    m.put("reason",        r[3]);
+                    m.put("type",          r[4] == null ? null : r[4].toString());
+                    m.put("date",          r[5] == null ? null : r[5].toString());
+                    m.put("startTime",     r[6] == null ? null : r[6].toString());
+                    m.put("endTime",       r[7] == null ? null : r[7].toString());
+                    m.put("daysRecurring", r[8]);
+                    return m;
+                })
+                .collect(Collectors.toList());
+
+        return Map.of(
+                "from",      from.toString(),
+                "to",        to.toString(),
+                "fromTime",  fromTime.toString(),
+                "toTime",    toTime.toString(),
+                "holidays",  holidays
+        );
+    }
     private String text(JsonNode args, String f) {
         String v = args.path(f).asText("").trim();
         return v.isEmpty() ? null : v;

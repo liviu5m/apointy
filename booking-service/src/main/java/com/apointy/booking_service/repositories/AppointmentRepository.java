@@ -50,7 +50,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     @Query(value = """
             WITH svc AS (
-                SELECT id, name, start_time, end_time,
+                SELECT id, name, start_time, end_time, break_time,
                       CASE duration WHEN 'MIN_15' THEN 15 WHEN 'MIN_30' THEN 30 WHEN 'MIN_45' THEN 45
                                     WHEN 'HOUR_1' THEN 60 WHEN 'HOUR_1_5' THEN 90 WHEN 'HOUR_2' THEN 120 END AS mins
                 FROM booking_service.service
@@ -64,15 +64,17 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
                 CROSS JOIN LATERAL generate_series(
                     d::date + svc.start_time,
                     d::date + svc.end_time - make_interval(mins => svc.mins),
-                    make_interval(mins => svc.mins)
+                    make_interval(mins => svc.mins + svc.break_time)
                 ) t
                 WHERE t::time >= CAST(:fromTime AS time)
                   AND t::time <= CAST(:toTime AS time)
                   AND (d::date > :today OR (d::date = :today AND t::time > CAST(:now AS time)))
                   AND NOT EXISTS (
                       SELECT 1 FROM booking_service.appointment a
-                      WHERE a.service_id = svc.id AND a.date = d::date AND a.time = t::time
+                      WHERE a.service_id = svc.id AND a.date = d::date
                         AND a.status NOT IN ('CANCELLED', 'EXPIRED')
+                        AND t < d::date + a.time + make_interval(mins => svc.mins + svc.break_time)
+                        AND d::date + a.time < t + make_interval(mins => svc.mins)
                   )
             )
             SELECT id, name, to_char(day, 'YYYY-MM-DD'), to_char(slot, 'HH24:MI')

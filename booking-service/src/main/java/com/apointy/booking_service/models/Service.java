@@ -3,6 +3,7 @@ package com.apointy.booking_service.models;
 import com.apointy.booking_service.enums.ServiceDuration;
 import com.apointy.booking_service.repositories.ServiceRepository;
 import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
@@ -15,6 +16,7 @@ import java.util.Date;
 @Entity
 @Getter
 @Setter
+@AllArgsConstructor
 public class Service {
 
     @Id
@@ -50,11 +52,14 @@ public class Service {
     @Column(nullable = false)
     private Boolean available;
 
+    @Column(nullable = false)
+    private int breakTime;
+
     @CreationTimestamp
     @Column(updatable = false, name = "created_at")
     private Date createdAt;
 
-    public Service(Long userId, String name, ServiceDuration duration, Double price, ServiceCategory category, String description, Boolean available, LocalTime startTime, LocalTime endTime) {
+    public Service(Long userId, String name, ServiceDuration duration, Double price, ServiceCategory category, String description, Boolean available, LocalTime startTime, LocalTime endTime, int breakTime) {
         this.userId = userId;
         this.name = name;
         this.duration = duration;
@@ -64,6 +69,7 @@ public class Service {
         this.available = available;
         this.startTime = startTime;
         this.endTime = endTime;
+        this.breakTime = breakTime;
     }
 
     public Service() {

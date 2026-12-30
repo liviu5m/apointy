@@ -1,6 +1,5 @@
 package com.apointy.booking_service.dtos;
 
-import com.apointy.booking_service.enums.ServiceDuration;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
@@ -25,5 +24,7 @@ public class ServiceDto {
     @NotNull(message = "End time is required")
     private LocalTime endTime;
     private Boolean available;
+    @NotNull(message = "Break time is required")
+    private int breakTime;
 
 }

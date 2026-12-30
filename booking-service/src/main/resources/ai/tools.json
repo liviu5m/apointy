@@ -58,6 +58,40 @@
         },
         "required": ["fromDate"]
       }
+    },
+    {
+      "name": "findHolidays",
+      "description": "Find holidays, closures, breaks and non-working day-occurrences for one service or all services in a date range. Use BEFORE creating an appointment to make sure the requested time is not inside a holiday, a break, or a closed day. Also use when the user asks 'are you open tomorrow?', 'any holidays in the next 14 days?', 'when is the salon closed?'.",
+      "parameters": {
+        "type": "OBJECT",
+        "properties": {
+          "serviceId": {
+            "type": "INTEGER",
+            "description": "Leave out to get holidays for ALL services (global + per-service). Provide it to get only holidays affecting that service."
+          },
+          "fromDate": {
+            "type": "STRING",
+            "description": "First day of the range, YYYY-MM-DD. For a single day, set fromDate = toDate."
+          },
+          "toDate": {
+            "type": "STRING",
+            "description": "Last day of the range, YYYY-MM-DD. If omitted, defaults to fromDate (single day). For 'next 14 days' set fromDate=today and toDate=today+14."
+          },
+          "fromTime": {
+            "type": "STRING",
+            "description": "HH:mm. Optional. Only return holidays/breaks that overlap this time onwards. Null/omitted = whole day."
+          },
+          "toTime": {
+            "type": "STRING",
+            "description": "HH:mm. Optional. Only return holidays/breaks that overlap up to this time. Null/omitted = whole day."
+          },
+          "limit": {
+            "type": "INTEGER",
+            "description": "Max number of results, 1 to 50. Default 20."
+          }
+        },
+        "required": ["fromDate"]
+      }
     }
   ]
 }
