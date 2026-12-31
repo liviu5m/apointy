@@ -1,11 +1,6 @@
 import type { Appointment, Holiday, Service } from "@/lib/Types";
 import { convertEnumToMins } from "@/lib/utils";
-import {
-  addMinutes,
-  differenceInMinutes,
-  format,
-  parse,
-} from "date-fns";
+import { addMinutes, differenceInMinutes, format, parse } from "date-fns";
 import { useState } from "react";
 
 export function TimeSlotSelector({
@@ -25,12 +20,13 @@ export function TimeSlotSelector({
   holidays: Holiday[];
   service: Service;
 }) {
-  const BREAK_TIME = 10;
+  const BREAK_TIME = Number(service.breakTime);
   const minutes = convertEnumToMins(duration);
   let startTime = parse(service.startTime, "HH:mm:ss", new Date());
   const endTime = parse(service.endTime, "HH:mm:ss", new Date());
 
   let slots: string[] = [format(startTime, "HH:mm")];
+  console.log(minutes + BREAK_TIME);
 
   while (1) {
     startTime = addMinutes(startTime, minutes + BREAK_TIME);

@@ -1,24 +1,17 @@
 import type { Business } from "@/lib/Types";
-import axios from "axios";
-
-const baseUrl = import.meta.env.VITE_API_URL;
+import api from "@/lib/client";
 
 export async function getBusiness() {
-  const response = await axios.get(`${baseUrl}/api/business`, {
-    withCredentials: true,
-  });
+  const response = await api.get("/api/business");
   return response.data;
 }
 
 export async function updateBusinessFunc(data: Business, imageUrl: string) {
   console.log(data, imageUrl);
 
-  const response = await axios.put(
-    `${baseUrl}/api/business/${data.id}`,
-    { ...data, imageUrl: imageUrl ? imageUrl : data.imageUrl },
-    {
-      withCredentials: true,
-    },
-  );
+  const response = await api.put(`/api/business/${data.id}`, {
+    ...data,
+    imageUrl: imageUrl ? imageUrl : data.imageUrl,
+  });
   return response.data;
 }

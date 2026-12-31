@@ -1,7 +1,5 @@
 import type { BusinessHolidayData } from "@/lib/Types";
-import axios from "axios";
-
-const baseUrl = import.meta.env.VITE_API_URL;
+import api from "@/lib/client";
 
 export async function createBusinessHoliday(
   data: BusinessHolidayData,
@@ -9,17 +7,11 @@ export async function createBusinessHoliday(
 ) {
   const days = data.daysRecurring.map((el: boolean) => (el ? 1 : 0)).join("");
 
-  const response = await axios.post(
-    `${baseUrl}/api/business-holiday`,
-    {
-      ...data,
-      daysRecurring: days,
-      serviceId,
-    },
-    {
-      withCredentials: true,
-    },
-  );
+  const response = await api.post("/api/business-holiday", {
+    ...data,
+    daysRecurring: days,
+    serviceId,
+  });
   return response.data;
 }
 
@@ -30,33 +22,24 @@ export async function updateBusinessHoliday(
 ) {
   const days = data.daysRecurring.map((el: boolean) => (el ? 1 : 0)).join("");
 
-  const response = await axios.put(
-    `${baseUrl}/api/business-holiday/${id}`,
-    {
-      ...data,
-      daysRecurring: days,
-      serviceId,
-    },
-    {
-      withCredentials: true,
-    },
-  );
-  return response.data;
-}
-
-export async function deleteBusinessHoliday(id: number) {
-  const response = await axios.delete(`${baseUrl}/api/business-holiday/${id}`, {
-    withCredentials: true,
+  const response = await api.put(`/api/business-holiday/${id}`, {
+    ...data,
+    daysRecurring: days,
+    serviceId,
   });
   return response.data;
 }
 
+export async function deleteBusinessHoliday(id: number) {
+  const response = await api.delete(`/api/business-holiday/${id}`);
+  return response.data;
+}
+
 export async function getBusinessHolidays(serviceId: number) {
-  const response = await axios.get(`${baseUrl}/api/business-holiday`, {
+  const response = await api.get("/api/business-holiday", {
     params: {
       serviceId,
     },
-    withCredentials: true,
   });
   return response.data;
 }

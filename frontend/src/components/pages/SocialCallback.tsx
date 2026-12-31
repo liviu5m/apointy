@@ -2,50 +2,49 @@ import { googleSyncAccount } from "@/api/user";
 import { useMutation } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { Store, User } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import Loader from "../elements/common/Loader";
+import { toast } from "react-toastify";
 import { useAppContext } from "@/lib/AppProvider";
+import { setAccessToken } from "@/lib/authToken";
 
 const SocialCallback = () => {
   const navigate = useNavigate();
   const [role, setRole] = useState("");
   const [searchParams] = useSearchParams();
-  const [loading, setLoading] = useState(true);
   const { setUser } = useAppContext();
 
-  const { mutate: login } = useMutation({
+  const { mutate: login, isPending } = useMutation({
     mutationKey: ["oauth2-user"],
     mutationFn: () =>
       googleSyncAccount(role, searchParams.get("access_token") || ""),
     onSuccess: (data) => {
+      setAccessToken(data.accessToken);
       console.log(data);
-      setUser(data);
+      setUser(data.user);
       navigate("/");
     },
     onError: (err: AxiosError) => {
-      console.log(err);
       if (
         err?.response?.data ==
         "You can log in only using credentials to this account"
-      )
+      ) {
         navigate("/auth/login", {
           state: {
             error: "You can only log in to that account using credentials",
           },
         });
-      setLoading(false);
+        return;
+      }
+      toast.error(
+        typeof err.response?.data === "string"
+          ? err.response.data
+          : "Google login failed. Please try again.",
+      );
     },
   });
 
-  useEffect(() => {
-    setLoading(true);
-    login();
-  }, []);
-
-  return loading ? (
-    <Loader />
-  ) : (
+  return (
     <div className="flex items-center justify-center h-screen w-screen flex-col">
       <div>
         <h2 className="text-center text-4xl font-bold">
@@ -83,15 +82,15 @@ const SocialCallback = () => {
       </div>
       <button
         className={`w-[400px] py-3 rounded-lg text-center font-semibold mt-10 cursor-pointer ${
-          role
+          role && !isPending
             ? "bg-[#0891B2] text-white hover:scale-105"
             : "bg-gray-200 text-gray-600"
         }`}
         onClick={() => {
-          if (role) login();
+          if (role && !isPending) login();
         }}
       >
-        Submit
+        {isPending ? "Please wait..." : "Submit"}
       </button>
     </div>
   );

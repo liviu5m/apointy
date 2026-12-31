@@ -1,10 +1,6 @@
-import axios from "axios";
-
-const baseUrl = import.meta.env.VITE_API_URL;
+import api from "@/lib/client";
 
 export async function getAllServiceCategories() {
-  const response = await axios.get(`${baseUrl}/api/service-category`, {
-    withCredentials: true,
-  });
+  const response = await api.get("/api/service-category");
   return response.data;
 }

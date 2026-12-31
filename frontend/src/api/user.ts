@@ -1,22 +1,17 @@
-import type {
-  LoginData,
-  PasswordResetData,
-  SignupData,
-} from "@/lib/Types";
-import axios from "axios";
-
-const baseUrl = import.meta.env.VITE_API_URL;
+import type { LoginData, PasswordResetData, SignupData } from "@/lib/Types";
+import api from "@/lib/client";
+import { setAccessToken } from "@/lib/authToken";
 
 export async function signupUser(data: SignupData) {
-  const response = await axios.post(`${baseUrl}/auth/signup`, data);
+  const response = await api.post("/auth/signup", data);
   return response.data;
 }
 
 export async function checkVerificationCode(
   verificationCode: string,
-  userId: number
+  userId: number,
 ) {
-  const response = await axios.post(`${baseUrl}/auth/verify`, {
+  const response = await api.post("/auth/verify", {
     verificationCode,
     userId,
   });
@@ -24,39 +19,30 @@ export async function checkVerificationCode(
 }
 
 export async function resendVerificationCode(userId: number) {
-  const response = await axios.post(`${baseUrl}/auth/resend`, {
+  const response = await api.post("/auth/resend", {
     userId,
   });
   return response.data;
 }
 
 export async function authenticateUser(data: LoginData) {
-  const response = await axios.post(`${baseUrl}/auth/login`, data, {
-    withCredentials: true,
-  });
+  const response = await api.post("/auth/login", data);
   return response.data;
 }
 
 export async function getUser() {
-  const response = await axios.get(`${baseUrl}/auth/jwt`, {
-    withCredentials: true,
-  });
+  const response = await api.get("/auth/jwt");
   return response.data;
 }
 
 export async function logoutUser() {
-  const response = await axios.post(
-    `${baseUrl}/auth/logout`,
-    {},
-    {
-      withCredentials: true,
-    }
-  );
+  const response = await api.post("/auth/logout", {});
+  setAccessToken(null);
   return response.data;
 }
 
 export async function sendResetUserPasswordEmail(email: string) {
-  const response = await axios.post(`${baseUrl}/auth/password-email`, {
+  const response = await api.post("/auth/password-email", {
     email,
   });
   return response.data;
@@ -64,9 +50,9 @@ export async function sendResetUserPasswordEmail(email: string) {
 
 export async function checkPasswordVerificationCodeFunc(
   email: string,
-  code: string
+  code: string,
 ) {
-  const response = await axios.put(`${baseUrl}/auth/password-code`, {
+  const response = await api.put("/auth/password-code", {
     email,
     code,
   });
@@ -74,7 +60,7 @@ export async function checkPasswordVerificationCodeFunc(
 }
 
 export async function resendPasswordVerificationCodeFunc(email: string) {
-  const response = await axios.put(`${baseUrl}/auth/password-code-resend`, {
+  const response = await api.put("/auth/password-code-resend", {
     email,
   });
   return response.data;
@@ -82,9 +68,9 @@ export async function resendPasswordVerificationCodeFunc(email: string) {
 
 export async function resetPasswordFunc(
   data: PasswordResetData,
-  email: string
+  email: string,
 ) {
-  const response = await axios.put(`${baseUrl}/auth/password-reset`, {
+  const response = await api.put("/auth/password-reset", {
     ...data,
     email,
   });
@@ -92,13 +78,9 @@ export async function resetPasswordFunc(
 }
 
 export async function googleSyncAccount(role: string, token: string) {
-  const response = await axios.post(
-    `${baseUrl}/auth/google-sync`,
-    {
-      role,
-      token,
-    },
-    { withCredentials: true }
-  );
+  const response = await api.post("/auth/google-sync", {
+    role,
+    token,
+  });
   return response.data;
 }

@@ -32,10 +32,10 @@ const UpdateServiceForm = ({
     available: editService.available,
     startTime: editService.startTime,
     endTime: editService.endTime,
+    breakTime: editService.breakTime,
   });
 
   console.log(editService);
-  
 
   const { mutate: edit } = useMutation({
     mutationKey: ["edit-service"],
@@ -70,7 +70,7 @@ const UpdateServiceForm = ({
 
   return (
     <form
-      className="space-y-4"
+      className="space-y-4 h-[80vh] overflow-scroll no-scrollbar"
       onSubmit={(e) => {
         e.preventDefault();
         edit();
@@ -163,6 +163,20 @@ const UpdateServiceForm = ({
             className="bg-background appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
             value={data.endTime}
             onChange={(e) => setData({ ...data, endTime: e.target.value })}
+          />
+        </div>
+        <div className="flex flex-col">
+          <label className="text-sm font-medium text-slate-700 mb-2">
+            Break Time (minutes)
+          </label>
+          <Input
+            type="number"
+            step="1"
+            className="bg-background appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
+            value={data.breakTime}
+            onChange={(e) =>
+              setData({ ...data, breakTime: Number(e.target.value) })
+            }
           />
         </div>
       </div>

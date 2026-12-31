@@ -1,8 +1,6 @@
 import type { Appointment, AppointmentData } from "@/lib/Types";
-import axios from "axios";
+import api from "@/lib/client";
 import { format } from "date-fns";
-
-const baseUrl = import.meta.env.VITE_API_URL;
 
 export interface CreateAppointmentResponse {
   appointmentId: number;
@@ -15,14 +13,13 @@ export async function createAppointmentFunc(
   data: AppointmentData,
   idempotencyKey: string,
 ): Promise<CreateAppointmentResponse> {
-  const response = await axios.post(
-    `${baseUrl}/api/appointment`,
+  const response = await api.post(
+    "/api/appointment",
     {
       ...data,
       serviceId: data.service?.id,
     },
     {
-      withCredentials: true,
       headers: { "Idempotency-Key": idempotencyKey },
     },
   );
@@ -30,18 +27,15 @@ export async function createAppointmentFunc(
 }
 
 export async function getAppointmentByUserId() {
-  const response = await axios.get(`${baseUrl}/api/appointment`, {
-    withCredentials: true,
-  });
+  const response = await api.get("/api/appointment");
   return response.data;
 }
 
 export async function getAppointmentByOwnerId(status: string) {
-  const response = await axios.get(`${baseUrl}/api/appointment/service`, {
+  const response = await api.get("/api/appointment/service", {
     params: {
       status,
     },
-    withCredentials: true,
   });
   return response.data;
 }
@@ -50,14 +44,10 @@ export async function updateAppointmentFunc(
   appointment: Appointment,
   status: string,
 ) {
-  const response = await axios.put(
-    `${baseUrl}/api/appointment/${appointment.id}`,
-    {
-      ...appointment,
-      status,
-    },
-    { withCredentials: true },
-  );
+  const response = await api.put(`/api/appointment/${appointment.id}`, {
+    ...appointment,
+    status,
+  });
   return response.data;
 }
 
@@ -67,12 +57,11 @@ export async function checkAvailabilityAppointment(
 ) {
   if (!date) return [];
   const formattedDate = format(date, "yyyy-MM-dd");
-  const response = await axios.get(`${baseUrl}/api/appointment/available`, {
+  const response = await api.get("/api/appointment/available", {
     params: {
       serviceId,
       date: formattedDate,
     },
-    withCredentials: true,
   });
   return response.data;
 }
@@ -80,9 +69,6 @@ export async function checkAvailabilityAppointment(
 export async function getAppointmentPayment(
   appointmentId: number,
 ): Promise<CreateAppointmentResponse> {
-  const response = await axios.get(
-    `${baseUrl}/api/appointment/${appointmentId}/payment`,
-    { withCredentials: true },
-  );
+  const response = await api.get(`/api/appointment/${appointmentId}/payment`);
   return response.data;
 }

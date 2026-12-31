@@ -16,6 +16,7 @@ export type User = {
   email: string;
   fullName: string;
   role: string;
+  enabled: boolean;
   createdAt: string;
 };
 
@@ -52,6 +53,7 @@ export type Service = {
   businessDto: Business;
   startTime: string;
   endTime: string;
+  breakTime: number;
 };
 
 export type ServiceCategory = {

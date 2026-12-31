@@ -7,6 +7,7 @@ import type { User } from "./Types";
 import { ToastContainer } from "react-toastify";
 import { getUser } from "@/api/user";
 import Loader from "@/components/elements/common/Loader";
+import { refreshAccessToken } from "@/lib/client";
 
 interface AppContextType {
   user: User | null;
@@ -22,16 +23,21 @@ interface AppProviderProps {
 export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
 
-  const { data, isPending } = useQuery({
+  const { data, isPending, isError } = useQuery({
     queryKey: ["jwt-user"],
-    queryFn: () => getUser(),
+    retry: false,
+    queryFn: async () => {
+      const token = await refreshAccessToken();
+      if (!token) return null;
+      return getUser();
+    },
   });
-
   useEffect(() => {
-    if (typeof data === "object") setUser(data);
-  }, [data]);
+    if (data && typeof data === "object") setUser(data);
+    if (isError || data === null) setUser(null);
+  }, [data, isError]);
 
-  return isPending || (data != "Something went wrong." && !user) ? (
+  return isPending ? (
     <Loader />
   ) : (
     <AppContext.Provider

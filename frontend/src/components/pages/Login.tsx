@@ -1,5 +1,6 @@
 import { authenticateUser } from "@/api/user";
 import { useAppContext } from "@/lib/AppProvider";
+import { setAccessToken } from "@/lib/authToken";
 import { useMutation } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { Calendar } from "lucide-react";
@@ -21,8 +22,9 @@ const Login = () => {
     mutationKey: ["authenticate-user"],
     mutationFn: () => authenticateUser(data),
     onSuccess: (data) => {
+      setAccessToken(data.accessToken);
       console.log(data);
-      setUser(data);
+      setUser(data.user);
       navigate("/");
     },
     onError: (error: AxiosError) => {

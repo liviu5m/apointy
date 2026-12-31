@@ -1,7 +1,5 @@
 import type { ServiceData } from "@/lib/Types";
-import axios from "axios";
-
-const baseUrl = import.meta.env.VITE_API_URL;
+import api from "@/lib/client";
 
 type FilterData = {
   name: string;
@@ -11,16 +9,12 @@ type FilterData = {
 };
 
 export async function createServiceFunc(data: ServiceData) {
-  const response = await axios.post(`${baseUrl}/api/service`, data, {
-    withCredentials: true,
-  });
+  const response = await api.post("/api/service", data);
   return response.data;
 }
 
 export async function getAllServicesByUserId() {
-  const response = await axios.get(`${baseUrl}/api/service/user-id`, {
-    withCredentials: true,
-  });
+  const response = await api.get("/api/service/user-id");
   return response.data;
 }
 
@@ -29,7 +23,7 @@ export async function getAllServices(
   page: number,
   pageSize: number,
 ) {
-  const response = await axios.get(`${baseUrl}/api/service`, {
+  const response = await api.get("/api/service", {
     params: {
       name: data.name || null,
       duration:
@@ -43,42 +37,26 @@ export async function getAllServices(
       page: page - 1,
       size: pageSize,
     },
-    withCredentials: true,
   });
   return response.data;
 }
 
 export async function updateService(data: ServiceData, serviceId: number) {
-  const response = await axios.put(
-    `${baseUrl}/api/service/${serviceId}`,
-    data,
-    {
-      withCredentials: true,
-    },
-  );
+  const response = await api.put(`/api/service/${serviceId}`, data);
   return response.data;
 }
 
 export async function deleteService(serviceId: number) {
-  const response = await axios.delete(`${baseUrl}/api/service/${serviceId}`, {
-    withCredentials: true,
-  });
+  const response = await api.delete(`/api/service/${serviceId}`);
   return response.data;
 }
 
 export async function getPriceRange() {
-  const response = await axios.get(`${baseUrl}/api/service/price`, {
-    withCredentials: true,
-  });
+  const response = await api.get("/api/service/price");
   return response.data;
 }
 
 export async function getQueuePosition(id: number) {
-  const response = await axios.get(
-    `${baseUrl}/api/appointment/${id}/queue-position`,
-    {
-      withCredentials: true,
-    },
-  );
+  const response = await api.get(`/api/appointment/${id}/queue-position`);
   return response.data;
 }

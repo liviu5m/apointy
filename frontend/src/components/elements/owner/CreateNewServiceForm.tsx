@@ -30,6 +30,7 @@ const CreateNewServiceForm = ({
     available: false,
     startTime: "09:00:00",
     endTime: "17:00:00",
+    breakTime: 10,
   });
 
   const { mutate: createService } = useMutation({
@@ -65,7 +66,7 @@ const CreateNewServiceForm = ({
 
   return (
     <form
-      className="space-y-4"
+      className="space-y-4 h-[80vh] overflow-scroll no-scrollbar"
       onSubmit={(e) => {
         e.preventDefault();
         createService();
@@ -158,6 +159,20 @@ const CreateNewServiceForm = ({
             className="bg-background appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
             value={data.endTime}
             onChange={(e) => setData({ ...data, endTime: e.target.value })}
+          />
+        </div>
+        <div className="flex flex-col">
+          <label className="text-sm font-medium text-slate-700 mb-2">
+            Break Time (minutes)
+          </label>
+          <Input
+            type="number"
+            step="1"
+            className="bg-background appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
+            value={data.breakTime}
+            onChange={(e) =>
+              setData({ ...data, breakTime: Number(e.target.value) })
+            }
           />
         </div>
       </div>

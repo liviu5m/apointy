@@ -2,6 +2,7 @@ import React from "react";
 import type { ReactNode } from "react";
 import Header from "../elements/common/Header";
 import Footer from "../elements/common/Footer";
+import AiChatWidget from "../elements/common/AiChatWidget";
 
 type LayoutProps = {
   children: ReactNode;
@@ -15,6 +16,7 @@ const BodyLayout: React.FC<LayoutProps> = ({ children }) => {
         <div className="h-[80px]"></div>
         <main>{children}</main>
         <Footer />
+        <AiChatWidget />
       </div>
     </div>
   );
