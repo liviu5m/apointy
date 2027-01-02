@@ -24,7 +24,6 @@ public class BusinessService {
     }
 
     public Business getBusiness(Long userId) {
-        System.out.println(userId);
         Business business = businessRepository.findByUserId(userId);
         return business;
     }

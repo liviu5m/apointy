@@ -44,4 +44,5 @@ eureka:
 security:
   jwt:
     secret-key: ${JWT_SECRET}
-    expiration-time: 3600000
+    expiration-access-token-time: 900000
+    expiration-refresh-token-time: 3600000

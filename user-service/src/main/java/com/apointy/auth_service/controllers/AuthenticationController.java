@@ -1,12 +1,17 @@
 package com.apointy.auth_service.controllers;
 
+import com.apointy.auth_service.configs.TokenHasher;
 import com.apointy.auth_service.dtos.*;
+import com.apointy.auth_service.models.RefreshToken;
 import com.apointy.auth_service.models.User;
+import com.apointy.auth_service.repositories.RefreshTokenRepository;
 import com.apointy.auth_service.request.VerificationNotificationRequest;
 import com.apointy.auth_service.services.AuthenticationService;
 import com.apointy.auth_service.services.JwtService;
 import com.apointy.auth_service.services.UserService;
+
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -14,8 +19,12 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 @RequestMapping("/auth")
 @RestController
@@ -26,6 +35,8 @@ public class AuthenticationController {
     private final UserService userService;
     private final RestTemplate restTemplate;
     private final RabbitTemplate rabbitTemplate;
+    private final TokenHasher tokenHasher;
+    private final RefreshTokenRepository refreshTokenRepository;
 
     @GetMapping
     public ResponseEntity<?> getUser(){
@@ -33,35 +44,47 @@ public class AuthenticationController {
     }
 
     @PostMapping("/signup")
-    public ResponseEntity<User> register(@Valid @RequestBody RegisterUserDto registerUserDto) {
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterUserDto registerUserDto) {
         User registeredUser = authenticationService.signup(registerUserDto);
-        VerificationNotificationRequest request = new VerificationNotificationRequest(registeredUser.getEmail(), registeredUser.getFullName(), registeredUser.getVerificationCode());
-        rabbitTemplate.convertAndSend("notificationExchange", "notification.email.user.account-verification", request);
-        return ResponseEntity.ok(registeredUser);
+        return ResponseEntity.ok(UserResponseDto.toDto(registeredUser));
     }
 
     @PostMapping("/login")
     public ResponseEntity<?> authenticate(@RequestBody LoginUserDto loginUserDto, HttpServletResponse response) {
         User authenticatedUser = authenticationService.authenticate(loginUserDto);
-        Map<String, Object> extraClaims = new HashMap<>();
-        extraClaims.put("userId", authenticatedUser.getId());
-        String jwtToken = jwtService.generateToken(extraClaims, authenticatedUser);
+        String accessToken = jwtService.createToken(authenticatedUser.getId().toString(), "access");
+        String refreshToken = jwtService.createToken(authenticatedUser.getId().toString(), "refresh");
 
-        ResponseCookie jwtCookie = ResponseCookie.from("jwt", jwtToken)
+        ResponseCookie jwtCookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
                 .secure(true)
                 .path("/")
-                .maxAge((int) (jwtService.getExpirationTime() / 1000))
+                .maxAge((jwtService.getJwtExpirationRefreshToken() / 1000))
                 .sameSite("None")
                 .build();
+        LocalDateTime expiry = LocalDateTime.now().plusMinutes(jwtService.getJwtExpirationRefreshToken()/(1000*60));
+        RefreshToken token = new RefreshToken(tokenHasher.hash(refreshToken),UUID.randomUUID(), expiry, authenticatedUser);
+        refreshTokenRepository.save(token);
 
         response.addHeader(HttpHeaders.SET_COOKIE, jwtCookie.toString());
-        return ResponseEntity.ok(authenticatedUser);
+        Map<String, Object> res = new HashMap<>();
+        res.put("user", UserResponseDto.toDto(authenticatedUser));
+        res.put("accessToken", accessToken);
+        return ResponseEntity.ok(res);
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout() {
-        ResponseCookie cookie = ResponseCookie.from("jwt", "")
+    public ResponseEntity<?> logout(@CookieValue(value = "refreshToken", required = false) String token) {
+
+        if (token != null) {
+          refreshTokenRepository.findByTokenHashAndRevokedAtIsNull(TokenHasher.hash(token))
+          .ifPresent(rt -> {
+              rt.setRevokedAt(LocalDateTime.now());
+              refreshTokenRepository.save(rt);
+          });
+        }
+
+        ResponseCookie cookie = ResponseCookie.from("refreshToken", "")
                 .httpOnly(true)
                 .secure(true)
                 .path("/")
@@ -74,15 +97,79 @@ public class AuthenticationController {
                 .body(Map.of("message", "Logged out successfully"));
     }
 
+
     @GetMapping("/jwt")
-    public ResponseEntity<?> verifyAuth(@CookieValue(value = "jwt", required = false) String token) {
-        if (token != null && jwtService.isTokenValid(token)) {
-            String username = jwtService.extractUsername(token);
-            User user = userService.findByEmail(username);
-            return ResponseEntity.ok(user);
-        } else {
-            return ResponseEntity.ok("Something went wrong.");
+    public ResponseEntity<?> verifyAuth(@RequestHeader("X-User-Id") Long userId) {
+        User user = userService.findById(userId);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("User not found");
         }
+        return ResponseEntity.ok(UserResponseDto.toDto(user));
+    }
+    
+    @Transactional
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refreshToken(@CookieValue(value = "refreshToken", required = false) String token, HttpServletResponse response) {
+        if (token == null) {
+          return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("No refresh token");
+        }
+        String hashedToken = TokenHasher.hash(token);
+        Optional<RefreshToken> found = refreshTokenRepository.findByTokenHashAndRevokedAtIsNull(hashedToken);
+        if(!found.isPresent()) {
+          refreshTokenRepository.findByTokenHash(hashedToken).ifPresent(old -> {
+              if (old.getRevokedAt() != null) {
+                  List<RefreshToken> family = refreshTokenRepository.findByFamilyIdAndRevokedAtIsNull(old.getFamilyId());
+                  LocalDateTime now = LocalDateTime.now();
+                  family.forEach(rt -> rt.setRevokedAt(now));
+                  refreshTokenRepository.saveAll(family);
+              }
+          });
+
+        ResponseCookie cookie = ResponseCookie.from("refreshToken", "")
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .maxAge(0)
+                .sameSite("None")
+                .build();
+
+        
+          return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header(HttpHeaders.SET_COOKIE, cookie.toString()).body("Invalid refresh token");
+        }
+        RefreshToken refreshToken = found.get();
+        refreshToken.setRevokedAt(LocalDateTime.now());
+        refreshTokenRepository.save(refreshToken);
+
+        if(refreshToken.getExpiresAt().isBefore(LocalDateTime.now())) {
+          ResponseCookie cookie = ResponseCookie.from("refreshToken", "")
+                  .httpOnly(true)
+                  .secure(true)
+                  .path("/")
+                  .maxAge(0)
+                  .sameSite("None")
+                  .build();
+          return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                  .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                  .body("Refresh token expired");
+        }
+        String accessToken = jwtService.createToken(refreshToken.getUser().getId().toString() ,"access");
+        String newRefreshToken = jwtService.createToken(refreshToken.getUser().getId().toString(), "refresh");
+
+        ResponseCookie jwtCookie = ResponseCookie.from("refreshToken", newRefreshToken)
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .maxAge((jwtService.getJwtExpirationRefreshToken() / 1000))
+                .sameSite("None")
+                .build();
+        LocalDateTime expiry = LocalDateTime.now().plusMinutes(jwtService.getJwtExpirationRefreshToken()/(1000*60));
+        RefreshToken newToken = new RefreshToken(tokenHasher.hash(newRefreshToken), refreshToken.getFamilyId() ,expiry, refreshToken.getUser());
+        refreshTokenRepository.save(newToken);
+
+        response.addHeader(HttpHeaders.SET_COOKIE, jwtCookie.toString());
+        Map<String, Object> res = new HashMap<>();
+        res.put("accessToken", accessToken);
+        return ResponseEntity.ok(res);
     }
 
     @PostMapping("/verify")
@@ -100,13 +187,13 @@ public class AuthenticationController {
     @PostMapping("/password-email")
     public ResponseEntity<?> sendResetPasswordEmail(@RequestBody PasswordEmailDto passwordEmailDto) {
         authenticationService.sendResetPasswordEmail(passwordEmailDto);
-        return ResponseEntity.ok("Reset password email sent successfully");
+        return ResponseEntity.ok("If this email exists, a code was sent");
     }
 
     @PutMapping("/password-code")
     public ResponseEntity<?> checkPasswordVerificationCode(@RequestBody PasswordCodeDto passwordCodeDto) {
         authenticationService.checkPasswordVerificationCode(passwordCodeDto);
-        return ResponseEntity.ok("Reset password email sent successfully");
+        return ResponseEntity.ok("Code verified successfully");
     }
 
     @PutMapping("/password-code-resend")
@@ -134,22 +221,32 @@ public class AuthenticationController {
         );
 
         Map<String, Object> attributes = response.getBody();
+        if (attributes == null || attributes.get("email") == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid Google token");
+        }
         String email = (String) attributes.get("email");
         String name = (String) attributes.get("name");
-        System.out.println(email);
         User user = authenticationService.processOAuthPostLogin(email, name, googleSyncDto.getRole());
-        Map<String, Object> extraClaims = new HashMap<>();
-        extraClaims.put("userId", user.getId());
-        String jwt = jwtService.generateToken(extraClaims, user);
-        ResponseCookie jwtCookie = ResponseCookie.from("jwt", jwt)
+
+        String accessToken = jwtService.createToken(user.getId().toString(), "access");
+        String refreshToken = jwtService.createToken(user.getId().toString(), "refresh");
+
+        LocalDateTime expiry = LocalDateTime.now().plusMinutes(jwtService.getJwtExpirationRefreshToken()/(1000*60));
+        RefreshToken token = new RefreshToken(tokenHasher.hash(refreshToken),UUID.randomUUID(), expiry, user);
+        refreshTokenRepository.save(token);
+        ResponseCookie jwtCookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
                 .secure(true)
                 .path("/")
-                .maxAge((int) (jwtService.getExpirationTime() / 1000))
+                .maxAge((jwtService.getJwtExpirationRefreshToken() / 1000))
                 .sameSite("None")
                 .build();
 
         responseHttp.addHeader(HttpHeaders.SET_COOKIE, jwtCookie.toString());
-        return ResponseEntity.ok(user);
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("user", UserResponseDto.toDto(user));
+        res.put("accessToken", accessToken);
+        return ResponseEntity.ok(res);
     }
 }

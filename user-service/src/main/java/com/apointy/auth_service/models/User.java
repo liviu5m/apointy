@@ -48,6 +48,8 @@ public class User implements UserDetails {
 
     private String provider = "credentials";
 
+    private int verificationCodeTries = 0;
+    private int passwordCodeTries = 0;
     @CreationTimestamp
     @Column(updatable = false, name = "created_at")
     private Date createdAt;
