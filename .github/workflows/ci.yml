@@ -1,0 +1,9 @@
+NAME: ci
+
+on:
+  push:
+    trigger: [main]
+
+jobs:
+  build:
+    runs-on:

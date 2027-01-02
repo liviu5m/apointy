@@ -259,6 +259,27 @@ Key components:
 - `UserClient`:
   - Calls user-service to fetch user/business details when needed.
 
+### AI booking helper (Phase 7)
+
+- `POST /api/ai/message` with body `{"message": "haircut Saturday morning, under 200 lei"}`.
+- Returns one fixed JSON shape: `{"serviceId": 11, "date": "2026-12-30", "time": "14:00", "note": "..."}`. When nothing fits, all four keys are still sent, with `null` values and a short `note`.
+- Flow: `AiController` → `GeminiService` (model `gemini-3.5-flash-lite`) → `ToolDispatcher` → repositories.
+- Tools (`booking-service/src/main/resources/ai/tools.json`): `searchServices`, `findSlots`, `findFreeServices`.
+- Guardrail: before returning, the service checks the database that the service is available, the date is within the next 14 days, and the slot is still free. If not, it returns "No suggestion."
+- Log line per call (input, output, tokens, latency): `docker compose logs booking-service | grep "ai message"`.
+
+Golden set: `booking-service/src/test/resources/golden-set.jsonl` (36 inputs; services seeded by `seed-golden-set.sql`).
+
+| Metric | Value | How it is measured |
+|---|---|---|
+| Golden-set score | **32 / 36** | 36 inputs sent to `/api/ai/message`, answers checked against expected service, date and time |
+| Failed cases | D2, G2, G3, H6 | D2: model sent a non-JSON note; G2/G3: model ignored the requested time or out-of-range date; H6: model asked for a service instead of suggesting |
+| p95 latency | **~14 s** | per request, over the 36 calls (includes tool loop) |
+| Average tokens | **2,680 per request** | `usageMetadata.totalTokenCount` summed over the tool loop |
+| Cost per 1,000 requests | 2.68M tokens × model price | tokens × price from https://ai.google.dev/gemini-api/docs/pricing |
+
+Budget line: keep AI suggestion under **$1 per 1,000 requests**. Current usage is about 2.68M tokens per 1,000 requests; fill in the model's token price on Google's pricing page and multiply. Note: the free-tier key is limited to 15 requests per minute, so the golden set must be paced.
+
 ### 3. notification-service (Email & Notifications)
 
 Main responsibilities:
